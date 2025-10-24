@@ -1,0 +1,264 @@
+use bevy::prelude::*;
+use board_games_core::{MoveCompleted, Coordinate, Player};
+
+const MAX_HISTORY_DISPLAY: usize = 10;
+
+/// Resource to track move history
+#[derive(Resource, Default)]
+pub struct MoveHistory {
+    moves: Vec<MoveRecord>,
+}
+
+#[derive(Clone)]
+pub struct MoveRecord {
+    pub player: Player,
+    pub from: Coordinate,
+    pub to: Coordinate,
+    pub move_number: usize,
+}
+
+impl MoveHistory {
+    pub fn add_move(&mut self, player: Player, from: Coordinate, to: Coordinate) {
+        let move_number = (self.moves.len() / 2) + 1;
+        self.moves.push(MoveRecord {
+            player,
+            from,
+            to,
+            move_number,
+        });
+    }
+
+    pub fn clear(&mut self) {
+        self.moves.clear();
+    }
+
+    pub fn recent_moves(&self) -> &[MoveRecord] {
+        let start = self.moves.len().saturating_sub(MAX_HISTORY_DISPLAY);
+        &self.moves[start..]
+    }
+}
+
+/// Convert coordinate to chess notation (e.g., row=0, col=0 -> "a8")
+fn coord_to_notation(coord: Coordinate) -> String {
+    let col_letter = (b'a' + coord.col as u8) as char;
+    let row_number = 8 - coord.row; // Flip so row 0 is "8" and row 7 is "1"
+    format!("{}{}", col_letter, row_number)
+}
+
+/// Component marker for move history UI container
+#[derive(Component)]
+pub(crate) struct MoveHistoryContainer;
+
+/// Component marker for move history entry
+#[derive(Component)]
+pub(crate) struct MoveHistoryEntry;
+
+/// Setup the move history UI below the turn indicator
+pub(crate) fn setup_move_history_ui(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    // Create materials for the piece representations
+    let red_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.8, 0.1, 0.1),
+        ..default()
+    });
+    
+    let black_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.1, 0.1, 0.1),
+        ..default()
+    });
+    
+    // Store materials as a resource for later use
+    commands.insert_resource(HistoryPieceMaterials {
+        red: red_material,
+        black: black_material,
+        mesh: meshes.add(Sphere::new(0.15).mesh().ico(3).unwrap()),
+    });
+
+    commands
+        .spawn((
+            NodeBundle {
+                style: Style {
+                    position_type: PositionType::Absolute,
+                    right: Val::Px(20.0),
+                    top: Val::Px(100.0), // Below turn indicator
+                    width: Val::Px(280.0),
+                    max_height: Val::Px(400.0),
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::all(Val::Px(10.0)),
+                    row_gap: Val::Px(5.0),
+                    overflow: Overflow::clip_y(),
+                    ..default()
+                },
+                background_color: BackgroundColor(Color::srgba(0.1, 0.1, 0.1, 0.8)),
+                border_radius: BorderRadius::all(Val::Px(5.0)),
+                ..default()
+            },
+            MoveHistoryContainer,
+        ))
+        .with_children(|parent| {
+            // Title
+            parent.spawn(TextBundle::from_section(
+                "Move History",
+                TextStyle {
+                    font_size: 18.0,
+                    color: Color::srgb(0.9, 0.9, 0.9),
+                    ..default()
+                },
+            ).with_style(Style {
+                margin: UiRect::bottom(Val::Px(5.0)),
+                ..default()
+            }));
+        });
+}
+
+/// Resource to store materials for history piece indicators
+#[derive(Resource)]
+pub(crate) struct HistoryPieceMaterials {
+    #[allow(dead_code)]
+    red: Handle<StandardMaterial>,
+    #[allow(dead_code)]
+    black: Handle<StandardMaterial>,
+    #[allow(dead_code)]
+    mesh: Handle<Mesh>,
+}
+
+/// System to record moves in history
+pub(crate) fn record_move_system(
+    mut move_events: EventReader<MoveCompleted>,
+    mut move_history: ResMut<MoveHistory>,
+) {
+    for event in move_events.read() {
+        move_history.add_move(event.player, event.mv.from, event.mv.to);
+    }
+}
+
+/// System to update the move history display
+pub(crate) fn update_move_history_display(
+    move_history: Res<MoveHistory>,
+    mut commands: Commands,
+    container_query: Query<Entity, With<MoveHistoryContainer>>,
+    entry_query: Query<Entity, With<MoveHistoryEntry>>,
+    _materials: Res<HistoryPieceMaterials>,
+) {
+    if !move_history.is_changed() {
+        return;
+    }
+
+    // Clear existing entries
+    for entity in entry_query.iter() {
+        commands.entity(entity).despawn_recursive();
+    }
+
+    let Ok(container) = container_query.get_single() else {
+        return;
+    };
+
+    let moves = move_history.recent_moves();
+    
+    if moves.is_empty() {
+        // Show "no moves yet" message
+        commands.entity(container).with_children(|parent| {
+            parent.spawn((
+                TextBundle::from_section(
+                    "No moves yet",
+                    TextStyle {
+                        font_size: 14.0,
+                        color: Color::srgb(0.7, 0.7, 0.7),
+                        ..default()
+                    },
+                ),
+                MoveHistoryEntry,
+            ));
+        });
+        return;
+    }
+
+    // Add move entries
+    commands.entity(container).with_children(|parent| {
+        for record in moves {
+            parent.spawn((
+                NodeBundle {
+                    style: Style {
+                        width: Val::Percent(100.0),
+                        height: Val::Px(24.0),
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    },
+                    ..default()
+                },
+                MoveHistoryEntry,
+            ))
+            .with_children(|parent| {
+                // Piece indicator (colored circle)
+                let piece_color = match record.player {
+                    Player::One => Color::srgb(0.8, 0.1, 0.1),
+                    Player::Two => Color::srgb(0.1, 0.1, 0.1),
+                };
+                
+                parent.spawn(NodeBundle {
+                    style: Style {
+                        width: Val::Px(16.0),
+                        height: Val::Px(16.0),
+                        border: UiRect::all(Val::Px(1.0)),
+                        ..default()
+                    },
+                    background_color: BackgroundColor(piece_color),
+                    border_radius: BorderRadius::all(Val::Px(8.0)),
+                    border_color: BorderColor(Color::srgb(0.5, 0.5, 0.5)),
+                    ..default()
+                });
+
+                // Move text
+                let from_notation = coord_to_notation(record.from);
+                let to_notation = coord_to_notation(record.to);
+                
+                parent.spawn(TextBundle::from_section(
+                    format!("{}. {} -> {}", record.move_number, from_notation, to_notation),
+                    TextStyle {
+                        font_size: 14.0,
+                        color: Color::srgb(0.9, 0.9, 0.9),
+                        ..default()
+                    },
+                ));
+            });
+        }
+    });
+}
+
+/// System to cleanup move history UI
+pub(crate) fn cleanup_move_history_ui(
+    mut commands: Commands,
+    container_query: Query<Entity, With<MoveHistoryContainer>>,
+    materials_query: Option<Res<HistoryPieceMaterials>>,
+) {
+    for entity in container_query.iter() {
+        commands.entity(entity).despawn_recursive();
+    }
+    
+    // Remove the materials resource
+    if materials_query.is_some() {
+        commands.remove_resource::<HistoryPieceMaterials>();
+    }
+}
+
+/// System to reset move history when game restarts
+pub(crate) fn reset_move_history_on_game_restart(
+    game_res: Res<crate::plugin::DraughtsGameResource>,
+    mut move_history: ResMut<MoveHistory>,
+    mut last_piece_count: Local<usize>,
+) {
+    // Simple heuristic: if we suddenly have more pieces, game was reset
+    let current_pieces = game_res.state.count_pieces(Player::One) 
+                       + game_res.state.count_pieces(Player::Two);
+    
+    if current_pieces > *last_piece_count + 10 {
+        move_history.clear();
+    }
+    
+    *last_piece_count = current_pieces;
+}

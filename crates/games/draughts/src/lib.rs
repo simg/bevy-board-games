@@ -5,6 +5,8 @@ pub mod moves;
 pub mod render;
 pub mod ai;
 pub mod ai_system;
+pub mod win_detection;
+pub mod move_history;
 
 pub use game::{DraughtsGame, DraughtsState, Piece};
 pub use plugin::DraughtsPlugin;

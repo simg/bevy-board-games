@@ -1,6 +1,13 @@
 use bevy::prelude::*;
 use board_games_core::*;
 use crate::{DraughtsGame, DraughtsState};
+use crate::win_detection::{
+    GameEndedState, check_win_condition_system, show_win_notification, handle_win_notification_buttons
+};
+use crate::move_history::{
+    MoveHistory, setup_move_history_ui, record_move_system, 
+    update_move_history_display, cleanup_move_history_ui, reset_move_history_on_game_restart
+};
 
 /// Plugin for the Draughts game
 pub struct DraughtsPlugin;
@@ -9,18 +16,26 @@ impl Plugin for DraughtsPlugin {
     fn build(&self, app: &mut App) {
         app
             .insert_resource(DraughtsGameResource::default())
+            .init_resource::<MoveHistory>()
+            .init_resource::<GameEndedState>()
             .add_plugins((
                 InputPlugin,
                 SelectionVisualPlugin,
                 TurnIndicatorPlugin,
             ))
-            .add_systems(OnEnter(AppState::InGame), setup_draughts_game)
+            .add_systems(OnEnter(AppState::InGame), (setup_draughts_game, setup_move_history_ui))
             .add_systems(Update, (
                 handle_board_clicks,
                 render_pieces_system,
                 update_current_turn,
+                check_win_condition_system,
+                show_win_notification,
+                handle_win_notification_buttons,
+                record_move_system,
+                update_move_history_display,
+                reset_move_history_on_game_restart,
             ).run_if(in_state(AppState::InGame)))
-            .add_systems(OnExit(AppState::InGame), cleanup_draughts_game);
+            .add_systems(OnExit(AppState::InGame), (cleanup_draughts_game, cleanup_move_history_ui));
     }
 }
 

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 /// Draughts game implementation
 pub struct DraughtsGame {
+    #[allow(dead_code)]
     board_size: i32,
 }
 
