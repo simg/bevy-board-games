@@ -1,0 +1,27 @@
+[package]
+name = "board-games-wasm"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bevy = { workspace = true, default-features = false, features = [
+    "bevy_winit",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_sprite", 
+    "bevy_text",
+    "bevy_ui",
+    "bevy_asset",
+    "png",
+    "webgl2",
+] }
+board-games-core = { path = "../board-games-core" }
+draughts = { path = "../games/draughts" }
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+web-sys = { workspace = true }
+console_error_panic_hook = { workspace = true }
+wee_alloc = { workspace = true }

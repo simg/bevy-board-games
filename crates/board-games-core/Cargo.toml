@@ -1,0 +1,20 @@
+[package]
+name = "board-games-core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+bevy = { workspace = true, default-features = false, features = [
+    "bevy_render",
+    "bevy_core_pipeline", 
+    "bevy_sprite",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_winit",
+    "bevy_asset",
+    "png",
+    "hdr",
+    "x11",
+] }
+serde = { workspace = true }
+rand = { workspace = true }

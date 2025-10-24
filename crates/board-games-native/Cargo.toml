@@ -1,0 +1,29 @@
+[package]
+name = "board-games-native"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "board-games"
+path = "src/main.rs"
+
+[dependencies]
+bevy = { workspace = true, default-features = false, features = [
+    "bevy_winit",
+    "bevy_render",
+    "bevy_core_pipeline",
+    "bevy_sprite",
+    "bevy_text",
+    "bevy_ui",
+    "bevy_pbr",
+    "bevy_gltf",
+    "bevy_audio",
+    "vorbis",
+    "tonemapping_luts",
+    "png",
+    "x11",
+    "multi_threaded",
+    "dynamic_linking",
+] }
+board-games-core = { path = "../board-games-core" }
+draughts = { path = "../games/draughts" }

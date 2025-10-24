@@ -1,0 +1,67 @@
+# Rust build artifacts
+/target/
+Cargo.lock
+**/*.rs.bk
+*.pdb
+
+# IDE
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+.Spotlight-V100
+.Trashes
+
+# WASM build output
+www/pkg/
+www/dist/
+*.wasm
+*.js.map
+
+# Build artifacts
+/build/
+/dist/
+*.o
+*.so
+*.dylib
+*.dll
+
+# Debug/profiling
+*.profraw
+*.profdata
+perf.data
+perf.data.old
+
+# Testing
+/coverage/
+*.gcda
+*.gcno
+
+# Bevy hot reloading
+.bevy_hot_reload/
+
+# Backup files
+*.bak
+*.orig
+
+# Node.js (for web tooling)
+node_modules/
+npm-debug.log
+yarn-error.log
+package-lock.json
+yarn.lock
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
