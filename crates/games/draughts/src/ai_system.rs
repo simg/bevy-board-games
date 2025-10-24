@@ -135,8 +135,9 @@ pub fn ai_execute_move_system(
                             piece_entity.position = ai_move.to;
                         }
                         
-                        // Start the animation
-                        board_games_core::start_piece_animation(&mut commands, entity, target_pos, &current_transform, 0.5);
+                        // Create and insert the animation
+                        let animation = board_games_core::create_piece_animation(target_pos, &current_transform, 0.3);
+                        commands.entity(entity).insert(animation);
                     }
                     
                     // Broadcast move event for UI updates

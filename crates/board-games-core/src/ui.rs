@@ -119,30 +119,30 @@ fn setup_main_menu(mut commands: Commands) {
             });
             
             // Settings button
-            parent.spawn((
-                ButtonBundle {
-                    style: Style {
-                        width: Val::Px(200.0),
-                        height: Val::Px(50.0),
-                        margin: UiRect::all(Val::Px(10.0)),
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                    background_color: Color::srgb(0.4, 0.4, 0.4).into(),
-                    ..default()
-                },
-                SettingsButton,
-            )).with_children(|parent| {
-                parent.spawn(TextBundle::from_section(
-                    "Settings",
-                    TextStyle {
-                        font_size: 24.0,
-                        color: Color::WHITE,
-                        ..default()
-                    },
-                ));
-            });
+            // parent.spawn((
+            //     ButtonBundle {
+            //         style: Style {
+            //             width: Val::Px(200.0),
+            //             height: Val::Px(50.0),
+            //             margin: UiRect::all(Val::Px(10.0)),
+            //             justify_content: JustifyContent::Center,
+            //             align_items: AlignItems::Center,
+            //             ..default()
+            //         },
+            //         background_color: Color::srgb(0.4, 0.4, 0.4).into(),
+            //         ..default()
+            //     },
+            //     SettingsButton,
+            // )).with_children(|parent| {
+            //     parent.spawn(TextBundle::from_section(
+            //         "Settings",
+            //         TextStyle {
+            //             font_size: 24.0,
+            //             color: Color::WHITE,
+            //             ..default()
+            //         },
+            //     ));
+            // });
         });
     });
 }

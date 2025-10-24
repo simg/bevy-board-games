@@ -69,7 +69,6 @@ pub fn animate_pieces_system(
     mut query: Query<(Entity, &mut Transform, &mut PieceAnimation)>,
     time: Res<Time>,
     mut animation_events: EventWriter<AnimationCompleted>,
-    sound_effect: Option<Res<PieceMoveSoundEffect>>,
 ) {
     for (entity, mut transform, mut animation) in query.iter_mut() {
         animation.elapsed += time.delta_seconds();
@@ -77,20 +76,6 @@ pub fn animate_pieces_system(
         if animation.is_complete() {
             // Snap to final position
             transform.translation = animation.target_pos;
-            
-            // Play sound if enabled and available
-            if animation.play_sound {
-                if let Some(sound) = &sound_effect {
-                    info!("Attempting to play piece movement sound with simplified API");
-                    // Use the simplest possible audio spawn
-                    commands.spawn(AudioBundle {
-                        source: sound.handle.clone(),
-                        ..default()
-                    });
-                } else {
-                    warn!("Piece movement sound effect not loaded");
-                }
-            }
             
             // Remove animation component
             commands.entity(entity).remove::<PieceAnimation>();
@@ -118,19 +103,16 @@ pub fn despawn_captured_pieces_system(
     }
 }
 
-/// Helper to start an animation on a piece
-pub fn start_piece_animation(
-    commands: &mut Commands,
-    entity: Entity,
+/// Helper function to start animating a piece
+/// Returns the animation component so it can be inserted immediately
+pub fn create_piece_animation(
     target_board_pos: Vec3,
     current_transform: &Transform,
     duration: f32,
-) {
-    let animation = PieceAnimation::new(
+) -> PieceAnimation {
+    PieceAnimation::new(
         current_transform.translation,
         target_board_pos,
         duration,
-    );
-    
-    commands.entity(entity).insert(animation);
+    )
 }

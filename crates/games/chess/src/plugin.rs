@@ -128,7 +128,7 @@ fn handle_board_clicks(
     mut selection_state: ResMut<SelectionState>,
     mut game_res: ResMut<ChessGameResource>,
     mut move_completed_events: EventWriter<MoveCompleted>,
-    mut pieces: Query<(Entity, &mut ChessPieceEntity, &Transform)>,
+    mut pieces: Query<(Entity, &mut ChessPieceEntity, &Transform, Option<&mut PieceAnimation>)>,
 ) {
     for click_event in click_events.read() {
         let clicked_pos = click_event.position;
@@ -153,7 +153,7 @@ fn handle_board_clicks(
                     let mut moving_piece_info: Option<(Entity, Transform)> = None;
                     let mut captured_entity: Option<Entity> = None;
                     
-                    for (entity, piece, transform) in pieces.iter() {
+                    for (entity, piece, transform, _) in pieces.iter() {
                         if piece.position == selected_pos {
                             moving_piece_info = Some((entity, *transform));
                         } else if piece.position == clicked_pos {
@@ -171,7 +171,7 @@ fn handle_board_clicks(
                     
                     // Execute the move
                     if game.make_move(state, &move_clone).is_ok() {
-                        info!("Move executed: {:?} -> {:?}", selected_pos, clicked_pos);
+                        info!("Move executed: {:?} -> {:?} - starting animation immediately", selected_pos, clicked_pos);
                         
                         // Start animation if we found the piece
                         if let Some((entity, current_transform)) = moving_piece_info {
@@ -179,13 +179,21 @@ fn handle_board_clicks(
                             let target_z = clicked_pos.row as f32 + 0.5;
                             let target_pos = Vec3::new(target_x, current_transform.translation.y, target_z);
                             
-                            // Update the piece's logical position immediately
-                            if let Ok((_, mut piece_entity, _)) = pieces.get_mut(entity) {
+                            // Update the piece's logical position AND insert animation directly
+                            if let Ok((_, mut piece_entity, _, maybe_animation)) = pieces.get_mut(entity) {
                                 piece_entity.position = clicked_pos;
+                                
+                                // Create and insert animation component immediately (not via Commands)
+                                let animation = create_piece_animation(target_pos, &current_transform, 0.3);
+                                
+                                if let Some(mut existing_animation) = maybe_animation {
+                                    // Replace existing animation
+                                    *existing_animation = animation;
+                                } else {
+                                    // Need to use Commands for first-time insertion
+                                    commands.entity(entity).insert(animation);
+                                }
                             }
-                            
-                            // Start the animation
-                            start_piece_animation(&mut commands, entity, target_pos, &current_transform, 0.5);
                         }
                         
                         move_completed_events.send(MoveCompleted {
