@@ -66,6 +66,8 @@ impl Plugin for ChessPlugin {
                 crate::move_history::detect_move_hover,
                 crate::move_history::render_move_arrows,
                 crate::move_history::style_move_hover,
+                // Despawn captured pieces at the end
+                despawn_captured_pieces_system,
             ).run_if(in_state(AppState::InGame).and_then(is_chess_game)))
             .add_systems(OnExit(AppState::InGame), (
                 cleanup_chess_game,
@@ -144,7 +146,10 @@ fn handle_board_clicks(
                     let move_clone = valid_move.clone();
                     let previous_player = game_res.state.current_player;
                     
-                    // Find the piece entity that's moving and despawn any captured piece
+                    // Capture piece type information BEFORE the move
+                    let captured_piece_type = game_res.state.get_piece(clicked_pos).map(|p| p.piece_type);
+                    
+                    // Find the piece entity that's moving and mark any captured piece
                     let mut moving_piece_info: Option<(Entity, Transform)> = None;
                     let mut captured_entity: Option<Entity> = None;
                     
@@ -156,9 +161,9 @@ fn handle_board_clicks(
                         }
                     }
                     
-                    // Despawn captured piece immediately
+                    // Mark captured piece for delayed removal (after animation)
                     if let Some(entity) = captured_entity {
-                        commands.entity(entity).despawn_recursive();
+                        commands.entity(entity).insert(CapturedPiece);
                     }
                     
                     // Split the borrow - access game and state separately
@@ -187,6 +192,14 @@ fn handle_board_clicks(
                             player: previous_player,
                             mv: move_clone,
                         });
+                        
+                        // Store captured piece info in a resource for move history (always store if there was a capture)
+                        if captured_entity.is_some() {
+                            info!("Storing captured piece type: {:?}", captured_piece_type);
+                            commands.insert_resource(crate::move_history::LastCapturedPiece {
+                                piece_type: captured_piece_type,
+                            });
+                        }
                         
                         // Clear selection
                         selection_state.clear();
@@ -363,7 +376,7 @@ fn render_pieces_system(
     game_res: Res<ChessGameResource>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    existing_pieces: Query<(Entity, &ChessPieceEntity, &Transform), Without<PieceAnimation>>,
+    existing_pieces: Query<(Entity, &ChessPieceEntity, &Transform), (Without<PieceAnimation>, Without<CapturedPiece>)>,
     animating_pieces: Query<&ChessPieceEntity, With<PieceAnimation>>,
     models: Option<Res<ChessPieceModels>>,
 ) {
@@ -503,19 +516,18 @@ fn render_pieces_system(
 
 /// System to apply material overrides to GLTF models after they're spawned
 fn apply_materials_to_loaded_models(
-    mut commands: Commands,
-    pieces_with_override: Query<(Entity, &crate::model_loader::ChessPieceMaterialOverride), Without<Handle<StandardMaterial>>>,
+    pieces_with_override: Query<(Entity, &crate::model_loader::ChessPieceMaterialOverride, &Children), (Without<Handle<StandardMaterial>>, Without<CapturedPiece>)>,
     children: Query<&Children>,
-    mesh_query: Query<Entity, With<Handle<Mesh>>>,
+    mut mesh_query: Query<&mut Handle<StandardMaterial>, With<Handle<Mesh>>>,
 ) {
-    for (piece_entity, material_override) in pieces_with_override.iter() {
-        // Traverse children to find mesh entities
-        let mut queue = vec![piece_entity];
+    for (piece_entity, material_override, piece_children) in pieces_with_override.iter() {
+        // Traverse children to find mesh entities and update their materials
+        let mut queue: Vec<Entity> = piece_children.iter().copied().collect();
         
         while let Some(entity) = queue.pop() {
-            if mesh_query.contains(entity) {
-                // This entity has a mesh, apply the material
-                commands.entity(entity).insert(material_override.material.clone());
+            // Try to update the material if this entity has a mesh
+            if let Ok(mut material_handle) = mesh_query.get_mut(entity) {
+                *material_handle = material_override.material.clone();
             }
             
             if let Ok(children) = children.get(entity) {
@@ -569,7 +581,7 @@ fn cleanup_chess_game(
 /// System to automatically scale and position pieces based on their bounding boxes
 fn auto_scale_and_position_pieces(
     mut commands: Commands,
-    pieces_query: Query<(Entity, &NeedsAutoScale, &BoardPosition, &Children)>,
+    pieces_query: Query<(Entity, &NeedsAutoScale, &BoardPosition, &Children), Without<CapturedPiece>>,
     children_query: Query<&Children>,
     mesh_query: Query<&Handle<Mesh>>,
     meshes: Res<Assets<Mesh>>,

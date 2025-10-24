@@ -59,6 +59,10 @@ pub struct AnimationCompleted {
     pub entity: Entity,
 }
 
+/// Component to mark pieces that should be despawned after animation completes
+#[derive(Component)]
+pub struct CapturedPiece;
+
 /// System to update piece animations
 pub fn animate_pieces_system(
     mut commands: Commands,
@@ -96,6 +100,20 @@ pub fn animate_pieces_system(
         } else {
             // Update position
             transform.translation = animation.current_position();
+        }
+    }
+}
+
+/// System to despawn captured pieces after all animations complete
+pub fn despawn_captured_pieces_system(
+    mut commands: Commands,
+    captured_pieces: Query<Entity, With<CapturedPiece>>,
+    animating_pieces: Query<&PieceAnimation>,
+) {
+    // Only despawn captured pieces if no animations are in progress
+    if animating_pieces.is_empty() {
+        for entity in captured_pieces.iter() {
+            commands.entity(entity).despawn_recursive();
         }
     }
 }

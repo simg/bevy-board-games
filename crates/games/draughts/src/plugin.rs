@@ -44,6 +44,8 @@ impl Plugin for DraughtsPlugin {
                 detect_move_hover,
                 render_move_arrows,
                 style_move_hover,
+                // Despawn captured pieces at the end
+                despawn_captured_pieces_system,
             ).run_if(in_state(AppState::InGame).and_then(is_draughts_game)))
             .add_systems(OnExit(AppState::InGame), (
                 cleanup_draughts_game,
@@ -297,7 +299,7 @@ fn render_pieces_system(
     game_res: Res<DraughtsGameResource>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    existing_pieces: Query<(Entity, &DraughtsPieceEntity, &Transform), Without<PieceAnimation>>,
+    existing_pieces: Query<(Entity, &DraughtsPieceEntity, &Transform), (Without<PieceAnimation>, Without<CapturedPiece>)>,
     animating_pieces: Query<&DraughtsPieceEntity, With<PieceAnimation>>,
 ) {
     // Only update when state changes

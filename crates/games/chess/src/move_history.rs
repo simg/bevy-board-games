@@ -18,10 +18,11 @@ pub struct MoveRecord {
     pub move_number: usize,
     pub piece_type: Option<PieceType>,
     pub captured: bool,
+    pub captured_piece_type: Option<PieceType>, // Type of piece that was captured
 }
 
 impl MoveHistory {
-    pub fn add_move(&mut self, player: Player, from: Coordinate, to: Coordinate, piece_type: Option<PieceType>, captured: bool) {
+    pub fn add_move(&mut self, player: Player, from: Coordinate, to: Coordinate, piece_type: Option<PieceType>, captured: bool, captured_piece_type: Option<PieceType>) {
         let move_number = (self.moves.len() / 2) + 1;
         self.moves.push(MoveRecord {
             player,
@@ -30,6 +31,7 @@ impl MoveHistory {
             move_number,
             piece_type,
             captured,
+            captured_piece_type,
         });
     }
 
@@ -62,6 +64,38 @@ fn piece_symbol(piece_type: PieceType) -> &'static str {
     }
 }
 
+/// Get Unicode chess piece symbol for display
+fn piece_unicode_symbol(piece_type: PieceType, player: Player) -> &'static str {
+    match (piece_type, player) {
+        // White pieces
+        (PieceType::King, Player::Two) => "♔",
+        (PieceType::Queen, Player::Two) => "♕",
+        (PieceType::Rook, Player::Two) => "♖",
+        (PieceType::Bishop, Player::Two) => "♗",
+        (PieceType::Knight, Player::Two) => "♘",
+        (PieceType::Pawn, Player::Two) => "♙",
+        // Black pieces
+        (PieceType::King, Player::One) => "♚",
+        (PieceType::Queen, Player::One) => "♛",
+        (PieceType::Rook, Player::One) => "♜",
+        (PieceType::Bishop, Player::One) => "♝",
+        (PieceType::Knight, Player::One) => "♞",
+        (PieceType::Pawn, Player::One) => "♟",
+    }
+}
+
+/// Get piece letter abbreviation as fallback
+fn piece_letter(piece_type: PieceType) -> &'static str {
+    match piece_type {
+        PieceType::King => "K",
+        PieceType::Queen => "Q",
+        PieceType::Rook => "R",
+        PieceType::Bishop => "B",
+        PieceType::Knight => "N",
+        PieceType::Pawn => "P",
+    }
+}
+
 /// Component marker for move history UI container
 #[derive(Component)]
 pub(crate) struct MoveHistoryContainer;
@@ -86,6 +120,12 @@ pub(crate) struct HoveredMove {
 /// Component marker for move arrow visuals
 #[derive(Component)]
 pub(crate) struct MoveArrow;
+
+/// Resource to store the last captured piece info (temporary storage between move and recording)
+#[derive(Resource)]
+pub(crate) struct LastCapturedPiece {
+    pub piece_type: Option<PieceType>,
+}
 
 /// Setup the move history UI below the turn indicator
 pub(crate) fn setup_move_history_ui(
@@ -133,9 +173,11 @@ pub(crate) fn setup_move_history_ui(
 
 /// System to record moves in history
 pub(crate) fn record_move_system(
+    mut commands: Commands,
     mut move_events: EventReader<MoveCompleted>,
     mut move_history: ResMut<MoveHistory>,
     game_res: Res<crate::plugin::ChessGameResource>,
+    captured_piece: Option<Res<LastCapturedPiece>>,
 ) {
     for event in move_events.read() {
         // Get piece type from the from position (before the move was made, we need to check the event)
@@ -144,7 +186,23 @@ pub(crate) fn record_move_system(
         let piece_type = piece.map(|p| p.piece_type);
         let captured = !event.mv.captured.is_empty();
         
-        move_history.add_move(event.player, event.mv.from, event.mv.to, piece_type, captured);
+        // Get captured piece type from temporary resource
+        let captured_piece_type = if captured {
+            captured_piece.as_ref().and_then(|cp| cp.piece_type)
+        } else {
+            None
+        };
+        
+        if captured && captured_piece_type.is_none() {
+            warn!("Captured a piece but don't have type information");
+        }
+        
+        move_history.add_move(event.player, event.mv.from, event.mv.to, piece_type, captured, captured_piece_type);
+    }
+    
+    // Clear the captured piece resource after all events are processed
+    if captured_piece.is_some() {
+        commands.remove_resource::<LastCapturedPiece>();
     }
 }
 
@@ -254,6 +312,71 @@ pub(crate) fn update_move_history_display(
                         ..default()
                     },
                 ));
+                
+                // Show captured piece indicator if a piece was captured
+                if record.captured {
+                    // Show piece type indicator for the captured piece
+                    if let Some(captured_type) = record.captured_piece_type {
+                        let opponent_player = record.player.other();
+                        let piece_letter = piece_letter(captured_type);
+                        
+                        // Use opponent's color for the captured piece indicator
+                        let piece_color = match opponent_player {
+                            Player::One => Color::srgb(0.15, 0.15, 0.15), // Black
+                            Player::Two => Color::srgb(0.95, 0.95, 0.9),  // White
+                        };
+                        
+                        let text_color = match opponent_player {
+                            Player::One => Color::srgb(0.95, 0.95, 0.9),  // White text on black bg
+                            Player::Two => Color::srgb(0.15, 0.15, 0.15), // Black text on white bg
+                        };
+                        
+                        // Use a styled container with the piece letter
+                        parent.spawn(NodeBundle {
+                            style: Style {
+                                width: Val::Px(18.0),
+                                height: Val::Px(18.0),
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                margin: UiRect::left(Val::Px(4.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                ..default()
+                            },
+                            background_color: BackgroundColor(piece_color),
+                            border_radius: BorderRadius::all(Val::Px(3.0)),
+                            border_color: BorderColor(Color::srgb(0.5, 0.5, 0.5)),
+                            ..default()
+                        }).with_children(|symbol_parent| {
+                            symbol_parent.spawn(TextBundle::from_section(
+                                piece_letter,
+                                TextStyle {
+                                    font_size: 12.0,
+                                    color: text_color,
+                                    ..default()
+                                },
+                            ));
+                        });
+                    } else {
+                        // Fallback to colored circle if we don't have piece type info
+                        let opponent_color = match record.player {
+                            Player::One => Color::srgb(0.95, 0.95, 0.9),  // White piece captured by Black
+                            Player::Two => Color::srgb(0.15, 0.15, 0.15), // Black piece captured by White
+                        };
+                        
+                        parent.spawn(NodeBundle {
+                            style: Style {
+                                width: Val::Px(10.0),
+                                height: Val::Px(10.0),
+                                border: UiRect::all(Val::Px(1.0)),
+                                ..default()
+                            },
+                            background_color: BackgroundColor(opponent_color),
+                            border_radius: BorderRadius::all(Val::Px(5.0)),
+                            border_color: BorderColor(Color::srgb(0.4, 0.4, 0.4)),
+                            ..default()
+                        });
+                    }
+                }
             });
         }
     });

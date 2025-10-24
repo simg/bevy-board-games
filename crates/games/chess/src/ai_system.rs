@@ -106,7 +106,10 @@ pub fn ai_execute_move_system(
         if let Some(ai_move) = ai_player.pending_move.take() {
             let player = ai_player.player();
             
-            // Find the piece entity that's moving and despawn any captured piece
+            // Capture piece type information BEFORE the move
+            let captured_piece_type = game_res.state.get_piece(ai_move.to).map(|p| p.piece_type);
+            
+            // Find the piece entity that's moving and mark any captured piece
             let mut moving_piece_info: Option<(Entity, Transform)> = None;
             let mut captured_entity: Option<Entity> = None;
             
@@ -118,9 +121,9 @@ pub fn ai_execute_move_system(
                 }
             }
             
-            // Despawn captured piece immediately
+            // Mark captured piece for delayed removal (after animation)
             if let Some(entity) = captured_entity {
-                commands.entity(entity).despawn_recursive();
+                commands.entity(entity).insert(board_games_core::CapturedPiece);
             }
             
             // Split the borrow to avoid conflict
@@ -141,6 +144,13 @@ pub fn ai_execute_move_system(
                         
                         // Start the animation
                         board_games_core::start_piece_animation(&mut commands, entity, target_pos, &current_transform, 0.5);
+                    }
+                    
+                    // Store captured piece info in a resource for move history
+                    if captured_piece_type.is_some() {
+                        commands.insert_resource(crate::move_history::LastCapturedPiece {
+                            piece_type: captured_piece_type,
+                        });
                     }
                     
                     // Broadcast move event for UI updates

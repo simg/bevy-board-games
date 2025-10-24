@@ -15,16 +15,18 @@ pub struct MoveRecord {
     pub from: Coordinate,
     pub to: Coordinate,
     pub move_number: usize,
+    pub captured_count: usize, // Number of pieces captured in this move
 }
 
 impl MoveHistory {
-    pub fn add_move(&mut self, player: Player, from: Coordinate, to: Coordinate) {
+    pub fn add_move(&mut self, player: Player, from: Coordinate, to: Coordinate, captured_count: usize) {
         let move_number = (self.moves.len() / 2) + 1;
         self.moves.push(MoveRecord {
             player,
             from,
             to,
             move_number,
+            captured_count,
         });
     }
 
@@ -151,7 +153,8 @@ pub(crate) fn record_move_system(
     mut move_history: ResMut<MoveHistory>,
 ) {
     for event in move_events.read() {
-        move_history.add_move(event.player, event.mv.from, event.mv.to);
+        let captured_count = event.mv.captured.len();
+        move_history.add_move(event.player, event.mv.from, event.mv.to, captured_count);
     }
 }
 
@@ -252,6 +255,54 @@ pub(crate) fn update_move_history_display(
                         ..default()
                     },
                 ));
+                
+                // Show captured piece indicators if any pieces were captured
+                if record.captured_count > 0 {
+                    // Add a small "x" or capture indicator
+                    parent.spawn(NodeBundle {
+                        style: Style {
+                            width: Val::Px(3.0),
+                            height: Val::Px(3.0),
+                            margin: UiRect::left(Val::Px(4.0)),
+                            ..default()
+                        },
+                        ..default()
+                    });
+                    
+                    // Show small captured piece indicator(s)
+                    let opponent_color = match record.player {
+                        Player::One => Color::srgb(0.1, 0.1, 0.1), // Black piece captured
+                        Player::Two => Color::srgb(0.8, 0.1, 0.1), // Red piece captured
+                    };
+                    
+                    for i in 0..record.captured_count.min(3) { // Show up to 3 captured indicators
+                        parent.spawn(NodeBundle {
+                            style: Style {
+                                width: Val::Px(10.0),
+                                height: Val::Px(10.0),
+                                border: UiRect::all(Val::Px(1.0)),
+                                margin: UiRect::left(if i == 0 { Val::Px(0.0) } else { Val::Px(2.0) }),
+                                ..default()
+                            },
+                            background_color: BackgroundColor(opponent_color),
+                            border_radius: BorderRadius::all(Val::Px(5.0)),
+                            border_color: BorderColor(Color::srgb(0.4, 0.4, 0.4)),
+                            ..default()
+                        });
+                    }
+                    
+                    // If more than 3 pieces captured, show a count
+                    if record.captured_count > 3 {
+                        parent.spawn(TextBundle::from_section(
+                            format!("+{}", record.captured_count - 3),
+                            TextStyle {
+                                font_size: 10.0,
+                                color: Color::srgb(0.7, 0.7, 0.7),
+                                ..default()
+                            },
+                        ));
+                    }
+                }
             });
         }
     });

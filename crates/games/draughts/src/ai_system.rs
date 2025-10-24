@@ -102,7 +102,7 @@ pub fn ai_execute_move_system(
         if let Some(ai_move) = ai_player.pending_move.take() {
             let player = ai_player.player();
             
-            // Find the piece entity that's moving and despawn any captured pieces
+            // Find the piece entity that's moving and mark any captured pieces
             let mut moving_piece_info: Option<(Entity, Transform)> = None;
             let mut captured_entities: Vec<Entity> = Vec::new();
             
@@ -114,9 +114,9 @@ pub fn ai_execute_move_system(
                 }
             }
             
-            // Despawn captured pieces immediately
+            // Mark captured pieces for delayed removal (after animation)
             for entity in captured_entities {
-                commands.entity(entity).despawn_recursive();
+                commands.entity(entity).insert(board_games_core::CapturedPiece);
             }
             
             // Split the borrow to avoid conflict
