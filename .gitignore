@@ -22,6 +22,7 @@ Thumbs.db
 # WASM build output
 www/pkg/
 www/dist/
+www/assets/*
 *.wasm
 *.js.map
 

@@ -11,17 +11,26 @@ bevy = { workspace = true, default-features = false, features = [
     "bevy_winit",
     "bevy_render",
     "bevy_core_pipeline",
+    "bevy_pbr",
     "bevy_sprite", 
     "bevy_text",
     "bevy_ui",
     "bevy_asset",
+    "bevy_audio",
+    "bevy_gltf",
     "png",
+    "jpeg",
+    "vorbis",
+    "wav",
     "webgl2",
 ] }
 board-games-core = { path = "../board-games-core" }
 draughts = { path = "../games/draughts" }
+chess = { path = "../games/chess" }
 wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
 web-sys = { workspace = true }
 console_error_panic_hook = { workspace = true }
 wee_alloc = { workspace = true }
+getrandom = { workspace = true }
+uuid = { workspace = true }

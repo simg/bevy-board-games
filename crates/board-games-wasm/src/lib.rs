@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use board_games_core::*;
-use draughts::DraughtsPlugin;
+use draughts::{DraughtsPlugin, create_ai_opponent as create_draughts_ai, Difficulty as DraughtsDifficulty};
+use chess::{ChessPlugin, create_ai_opponent as create_chess_ai, Difficulty as ChessDifficulty};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(start)]
@@ -20,7 +21,7 @@ pub fn run() {
                 title: "Board Games".to_string(),
                 canvas: Some("#bevy-canvas".to_string()),
                 fit_canvas_to_parent: true,
-                prevent_default_event_handling: false,
+                prevent_default_event_handling: true,
                 ..default()
             }),
             ..default()
@@ -42,6 +43,14 @@ pub fn run() {
         .add_event::<GameReset>()
         .add_plugins(UIPlugin)
         .add_plugins(CameraControlPlugin)
+        .add_plugins(InputPlugin)
+        .add_plugins(SelectionVisualPlugin)
+        .add_plugins(TurnIndicatorPlugin)
         .add_plugins(DraughtsPlugin)
+        .add_plugins(ChessPlugin)
+        // Enable Chess AI playing as Player One (Black) on Medium difficulty
+        .add_plugins(create_chess_ai(Player::One, ChessDifficulty::Medium))
+        // Enable Draughts AI playing as Player Two (Black) on Medium difficulty
+        .add_plugins(create_draughts_ai(Player::Two, DraughtsDifficulty::Medium))
         .run();
 }
