@@ -4,15 +4,29 @@ use draughts::DraughtsPlugin;
 use chess::{ChessPlugin, create_ai_opponent, Difficulty};
 
 fn main() {
+    // Get the workspace root directory
+    let manifest_dir = env!("CARGO_MANIFEST_DIR");
+    let workspace_root = std::path::Path::new(manifest_dir)
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("Failed to find workspace root");
+    let asset_path = workspace_root.join("assets");
+    
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Board Games".to_string(),
-                resolution: (1280.0, 720.0).into(),
+        .add_plugins(DefaultPlugins
+            .set(AssetPlugin {
+                file_path: asset_path.to_string_lossy().to_string(),
                 ..default()
-            }),
-            ..default()
-        }))
+            })
+            .set(WindowPlugin {
+                primary_window: Some(Window {
+                    title: "Board Games".to_string(),
+                    resolution: (1280.0, 720.0).into(),
+                    ..default()
+                }),
+                ..default()
+            })
+        )
         .init_state::<AppState>()
         .init_state::<GameplayState>()
         .init_resource::<CurrentGame>()

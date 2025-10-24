@@ -21,6 +21,7 @@ bevy = { workspace = true, default-features = false, features = [
     "vorbis",
     "tonemapping_luts",
     "png",
+    "jpeg",
     "x11",
     "multi_threaded",
     "dynamic_linking",

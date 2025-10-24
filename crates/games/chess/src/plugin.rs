@@ -2,6 +2,8 @@ use bevy::prelude::*;
 use board_games_core::*;
 use crate::{ChessGame, ChessState};
 use crate::pieces::PieceType;
+use crate::piece_meshes;
+use crate::model_loader::{ChessPieceModels, load_chess_piece_models};
 
 /// Plugin for the Chess game
 /// 
@@ -40,12 +42,16 @@ impl Plugin for ChessPlugin {
             .insert_resource(ChessGameResource::default())
             .init_resource::<crate::move_history::MoveHistory>()
             .add_systems(OnEnter(AppState::InGame), (
+                load_chess_piece_models,
                 setup_chess_game,
                 crate::move_history::setup_move_history_ui,
-            ).run_if(is_chess_game))
+            ).chain().run_if(is_chess_game))
             .add_systems(Update, (
                 handle_board_clicks,
                 render_pieces_system,
+                apply_materials_to_loaded_models,
+                auto_scale_and_position_pieces,
+                crate::model_loader::reload_chess_set_on_change,
                 update_current_turn,
                 // AI systems (will be no-op if AIPlayer resource doesn't exist)
                 crate::ai_system::ai_think_system,
@@ -93,6 +99,20 @@ struct ChessBoard;
 #[derive(Component)]
 pub struct ChessPieceEntity {
     pub position: Coordinate,
+}
+
+/// Component for pieces that need automatic scaling/positioning
+#[derive(Component)]
+struct NeedsAutoScale {
+    piece_type: PieceType,
+    target_height: f32, // Desired height of the piece
+}
+
+/// Component to track board position for alignment
+#[derive(Component)]
+struct BoardPosition {
+    x: f32,
+    z: f32,
 }
 
 /// System to handle board clicks and update selection state
@@ -215,15 +235,46 @@ fn setup_chess_game(
     
     info!("Camera spawned with GameCamera component");
     
-    // Add light
-    commands.spawn(PointLightBundle {
-        point_light: PointLight {
-            intensity: 2000000.0,
+    // Add main key light (strong directional for shadows)
+    commands.spawn(DirectionalLightBundle {
+        directional_light: DirectionalLight {
+            illuminance: 15000.0,
             shadows_enabled: true,
             ..default()
         },
-        transform: Transform::from_xyz(4.0, 10.0, 4.0),
+        transform: Transform::from_xyz(3.0, 8.0, 5.0)
+            .looking_at(Vec3::new(4.0, 0.0, 4.0), Vec3::Y),
         ..default()
+    });
+    
+    // Add fill light (softer, to illuminate dark pieces)
+    commands.spawn(PointLightBundle {
+        point_light: PointLight {
+            intensity: 800000.0,
+            shadows_enabled: false,
+            color: Color::srgb(0.95, 0.95, 1.0),
+            ..default()
+        },
+        transform: Transform::from_xyz(5.0, 6.0, 3.0),
+        ..default()
+    });
+    
+    // Add rim light (to give pieces definition)
+    commands.spawn(PointLightBundle {
+        point_light: PointLight {
+            intensity: 600000.0,
+            shadows_enabled: false,
+            color: Color::srgb(1.0, 0.98, 0.95),
+            ..default()
+        },
+        transform: Transform::from_xyz(1.0, 5.0, 6.0),
+        ..default()
+    });
+    
+    // Add ambient light
+    commands.insert_resource(AmbientLight {
+        color: Color::srgb(0.8, 0.8, 0.85),
+        brightness: 300.0,
     });
     
     // Create board squares
@@ -275,6 +326,7 @@ fn render_pieces_system(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     existing_pieces: Query<(Entity, &ChessPieceEntity)>,
+    models: Option<Res<ChessPieceModels>>,
 ) {
     // Only update when state changes
     if !game_res.is_changed() {
@@ -286,20 +338,27 @@ fn render_pieces_system(
         commands.entity(entity).despawn_recursive();
     }
     
-    // Create materials
+    // Create materials with improved settings for better visibility
     let white_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.95, 0.95, 0.9),
-        metallic: 0.2,
-        perceptual_roughness: 0.4,
+        base_color: Color::srgb(0.98, 0.96, 0.92),
+        metallic: 0.1,
+        perceptual_roughness: 0.3,
+        reflectance: 0.5,
         ..default()
     });
     
     let black_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.15, 0.15, 0.15),
-        metallic: 0.2,
-        perceptual_roughness: 0.4,
+        base_color: Color::srgb(0.08, 0.08, 0.08),
+        metallic: 0.3,
+        perceptual_roughness: 0.2,
+        reflectance: 0.6,
+        // Add emissive to help dark pieces be more visible
+        emissive: Color::srgb(0.02, 0.02, 0.02).into(),
         ..default()
     });
+    
+    // Check if we have models loaded
+    let use_models = models.is_some();
     
     // Spawn pieces based on current state
     for row in 0..8 {
@@ -312,11 +371,53 @@ fn render_pieces_system(
                     black_material.clone()
                 };
                 
-                let mesh = create_chess_piece_mesh(&mut meshes, piece.piece_type);
-                
                 let x = col as f32 + 0.5;
                 let z = row as f32 + 0.5;
-                let y = 0.3; // Height above board
+                
+                // Try to use GLTF model first, fall back to procedural mesh
+                if use_models {
+                    if let Some(model_handle) = models.as_ref().unwrap().get_model(piece.piece_type) {
+                        // Desired height for each piece type (in board units, ~1.0 = board square size)
+                        // Increased by 25% for pawns and 50% for others
+                        let target_height = match piece.piece_type {
+                            PieceType::Pawn => 0.75,    // 0.6 * 1.25
+                            PieceType::Knight => 1.05,  // 0.7 * 1.5
+                            PieceType::Bishop => 1.2,   // 0.8 * 1.5
+                            PieceType::Rook => 1.05,    // 0.7 * 1.5
+                            PieceType::Queen => 1.35,   // 0.9 * 1.5
+                            PieceType::King => 1.5,     // 1.0 * 1.5
+                        };
+                        
+                        // Start at board surface - will be adjusted by auto_scale system
+                        let y = 0.05; // Board top surface
+                        
+                        // Rotate knights for Player One (black, top of board) to face forward
+                        let rotation = if piece.piece_type == PieceType::Knight && piece.player == Player::One {
+                            Quat::from_rotation_y(std::f32::consts::PI) // 180 degrees
+                        } else {
+                            Quat::IDENTITY
+                        };
+                        
+                        commands.spawn((
+                            SceneBundle {
+                                scene: model_handle,
+                                transform: Transform::from_xyz(x, y, z)
+                                    .with_rotation(rotation),
+                                ..default()
+                            },
+                            ChessPieceEntity { position: coord },
+                            BoardPosition { x, z },
+                            NeedsAutoScale { piece_type: piece.piece_type, target_height },
+                            crate::model_loader::ChessPieceMaterialOverride { material },
+                        ));
+                        continue;
+                    }
+                }
+                
+                // Fallback to procedural mesh
+                let mesh = piece_meshes::create_chess_piece_mesh(&mut meshes, piece.piece_type);
+                
+                let y = 0.3; // Height above board for procedural meshes too
                 
                 commands.spawn((
                     PbrBundle {
@@ -332,21 +433,27 @@ fn render_pieces_system(
     }
 }
 
-/// Create a mesh for a chess piece based on its type
-fn create_chess_piece_mesh(meshes: &mut ResMut<Assets<Mesh>>, piece_type: PieceType) -> Handle<Mesh> {
-    match piece_type {
-        PieceType::Pawn => meshes.add(Sphere::new(0.25).mesh().uv(8, 8)),
-        PieceType::Knight => meshes.add(Cuboid::new(0.4, 0.6, 0.3)),
-        PieceType::Bishop => meshes.add(Cone {
-            radius: 0.3,
-            height: 0.6,
-        }),
-        PieceType::Rook => meshes.add(Cuboid::new(0.4, 0.5, 0.4)),
-        PieceType::Queen => meshes.add(Cone {
-            radius: 0.35,
-            height: 0.7,
-        }),
-        PieceType::King => meshes.add(Cylinder::new(0.3, 0.7)),
+/// System to apply material overrides to GLTF models after they're spawned
+fn apply_materials_to_loaded_models(
+    mut commands: Commands,
+    pieces_with_override: Query<(Entity, &crate::model_loader::ChessPieceMaterialOverride), Without<Handle<StandardMaterial>>>,
+    children: Query<&Children>,
+    mesh_query: Query<Entity, With<Handle<Mesh>>>,
+) {
+    for (piece_entity, material_override) in pieces_with_override.iter() {
+        // Traverse children to find mesh entities
+        let mut queue = vec![piece_entity];
+        
+        while let Some(entity) = queue.pop() {
+            if mesh_query.contains(entity) {
+                // This entity has a mesh, apply the material
+                commands.entity(entity).insert(material_override.material.clone());
+            }
+            
+            if let Ok(children) = children.get(entity) {
+                queue.extend(children.iter());
+            }
+        }
     }
 }
 
@@ -389,4 +496,78 @@ fn cleanup_chess_game(
     }
     
     info!("Chess game cleanup complete");
+}
+
+/// System to automatically scale and position pieces based on their bounding boxes
+fn auto_scale_and_position_pieces(
+    mut commands: Commands,
+    pieces_query: Query<(Entity, &NeedsAutoScale, &BoardPosition, &Children)>,
+    children_query: Query<&Children>,
+    mesh_query: Query<&Handle<Mesh>>,
+    meshes: Res<Assets<Mesh>>,
+    mut transform_query: Query<&mut Transform>,
+) {
+    for (entity, auto_scale, board_pos, children) in pieces_query.iter() {
+        // Calculate bounding box for this piece by checking all mesh children
+        let mut min = Vec3::splat(f32::INFINITY);
+        let mut max = Vec3::splat(f32::NEG_INFINITY);
+        let mut found_mesh = false;
+        
+        // Recursively search for meshes in children
+        let mut to_check = children.iter().copied().collect::<Vec<_>>();
+        
+        while let Some(child) = to_check.pop() {
+            // Check if this child has a mesh
+            if let Ok(mesh_handle) = mesh_query.get(child) {
+                if let Some(mesh) = meshes.get(mesh_handle) {
+                    if let Some(positions) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+                        use bevy::render::mesh::VertexAttributeValues;
+                        if let VertexAttributeValues::Float32x3(positions) = positions {
+                            found_mesh = true;
+                            for pos in positions {
+                                let point = Vec3::from_array(*pos);
+                                min = min.min(point);
+                                max = max.max(point);
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Add this child's children to the search
+            if let Ok(grandchildren) = children_query.get(child) {
+                to_check.extend(grandchildren.iter().copied());
+            }
+        }
+        
+        if !found_mesh {
+            continue; // Model not loaded yet
+        }
+        
+        // Calculate bounding box dimensions
+        let size = max - min;
+        
+        // Calculate scale to match target height
+        let current_height = size.y;
+        if current_height < 0.001 {
+            continue; // Invalid mesh
+        }
+        
+        let scale_factor = auto_scale.target_height / current_height;
+        
+        // Calculate proper Y position: place bottom of scaled piece on board surface
+        let center = (max + min) * 0.5;
+        let bottom_offset = center.y - size.y * 0.5; // Where the bottom is relative to origin
+        let board_top = 0.05; // Top surface of the board
+        let y_offset = board_top - (bottom_offset * scale_factor);
+        
+        // Update transform
+        if let Ok(mut transform) = transform_query.get_mut(entity) {
+            transform.scale = Vec3::splat(scale_factor);
+            transform.translation.y = y_offset; // Position so bottom sits on board
+            
+            // Remove the auto-scale component since we're done
+            commands.entity(entity).remove::<NeedsAutoScale>();
+        }
+    }
 }
