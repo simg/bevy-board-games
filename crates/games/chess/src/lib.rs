@@ -5,6 +5,7 @@ pub mod moves;
 pub mod render;
 pub mod ai;
 pub mod ai_system;
+pub mod move_history;
 
 pub use game::{ChessGame, ChessState};
 pub use pieces::{Piece, PieceType};

@@ -38,7 +38,11 @@ impl Plugin for ChessPlugin {
     fn build(&self, app: &mut App) {
         app
             .insert_resource(ChessGameResource::default())
-            .add_systems(OnEnter(AppState::InGame), setup_chess_game.run_if(is_chess_game))
+            .init_resource::<crate::move_history::MoveHistory>()
+            .add_systems(OnEnter(AppState::InGame), (
+                setup_chess_game,
+                crate::move_history::setup_move_history_ui,
+            ).run_if(is_chess_game))
             .add_systems(Update, (
                 handle_board_clicks,
                 render_pieces_system,
@@ -46,8 +50,18 @@ impl Plugin for ChessPlugin {
                 // AI systems (will be no-op if AIPlayer resource doesn't exist)
                 crate::ai_system::ai_think_system,
                 crate::ai_system::ai_execute_move_system,
+                // Move history systems
+                crate::move_history::record_move_system,
+                crate::move_history::update_move_history_display,
+                crate::move_history::reset_move_history_on_game_restart,
+                crate::move_history::detect_move_hover,
+                crate::move_history::render_move_arrows,
+                crate::move_history::style_move_hover,
             ).run_if(in_state(AppState::InGame).and_then(is_chess_game)))
-            .add_systems(OnExit(AppState::InGame), cleanup_chess_game.run_if(is_chess_game));
+            .add_systems(OnExit(AppState::InGame), (
+                cleanup_chess_game,
+                crate::move_history::cleanup_move_history_ui,
+            ).run_if(is_chess_game));
     }
 }
 

@@ -400,82 +400,66 @@ fn create_stylized_arrow_mesh(length: f32) -> Mesh {
     let shaft_length = length * 0.7;
     let head_width = 0.35;
     let head_length = length * 0.3;
-    let thickness = 0.05; // 3D thickness
+    let thickness = 0.05;
     
-    let mut vertices = Vec::new();
-    let mut indices = Vec::new();
-    let mut normals = Vec::new();
-    
-    // Create a 3D extruded arrow shape
-    // Bottom face (y = -thickness/2)
     let y_bottom = -thickness / 2.0;
     let y_top = thickness / 2.0;
     
-    // Shaft bottom vertices
-    vertices.extend_from_slice(&[
+    // Define all vertices (14 total)
+    let vertices = vec![
+        // Shaft vertices (bottom then top)
         [-shaft_width / 2.0, y_bottom, 0.0],           // 0
         [shaft_width / 2.0, y_bottom, 0.0],            // 1
         [-shaft_width / 2.0, y_bottom, shaft_length],  // 2
         [shaft_width / 2.0, y_bottom, shaft_length],   // 3
-    ]);
-    
-    // Shaft top vertices
-    vertices.extend_from_slice(&[
-        [-shaft_width / 2.0, y_top, 0.0],           // 4
-        [shaft_width / 2.0, y_top, 0.0],            // 5
-        [-shaft_width / 2.0, y_top, shaft_length],  // 6
-        [shaft_width / 2.0, y_top, shaft_length],   // 7
-    ]);
-    
-    // Arrowhead bottom vertices
-    vertices.extend_from_slice(&[
+        [-shaft_width / 2.0, y_top, 0.0],              // 4
+        [shaft_width / 2.0, y_top, 0.0],               // 5
+        [-shaft_width / 2.0, y_top, shaft_length],     // 6
+        [shaft_width / 2.0, y_top, shaft_length],      // 7
+        // Arrowhead vertices (bottom then top)
         [-head_width / 2.0, y_bottom, shaft_length],   // 8
         [head_width / 2.0, y_bottom, shaft_length],    // 9
         [0.0, y_bottom, shaft_length + head_length],   // 10
-    ]);
+        [-head_width / 2.0, y_top, shaft_length],      // 11
+        [head_width / 2.0, y_top, shaft_length],       // 12
+        [0.0, y_top, shaft_length + head_length],      // 13
+    ];
     
-    // Arrowhead top vertices
-    vertices.extend_from_slice(&[
-        [-head_width / 2.0, y_top, shaft_length],   // 11
-        [head_width / 2.0, y_top, shaft_length],    // 12
-        [0.0, y_top, shaft_length + head_length],   // 13
-    ]);
+    // Normals - one per vertex (14 total, averaged for shared vertices)
+    let normals = vec![
+        [0.0, -0.5, -0.5],  // 0
+        [0.0, -0.5, -0.5],  // 1
+        [-0.3, -0.3, 0.0],  // 2
+        [0.3, -0.3, 0.0],   // 3
+        [0.0, 0.5, -0.5],   // 4
+        [0.0, 0.5, -0.5],   // 5
+        [-0.3, 0.3, 0.0],   // 6
+        [0.3, 0.3, 0.0],    // 7
+        [-0.5, -0.3, 0.3],  // 8
+        [0.5, -0.3, 0.3],   // 9
+        [0.0, -0.3, 0.7],   // 10
+        [-0.5, 0.3, 0.3],   // 11
+        [0.5, 0.3, 0.3],    // 12
+        [0.0, 0.3, 0.7],    // 13
+    ];
     
-    // Bottom face (pointing down)
-    indices.extend_from_slice(&[0, 2, 1, 1, 2, 3, 8, 10, 9]);
-    normals.extend_from_slice(&[[0.0, -1.0, 0.0]; 9]);
+    // Indices for triangles
+    let indices = vec![
+        // Bottom face
+        0, 2, 1, 1, 2, 3, 8, 10, 9,
+        // Top face
+        4, 5, 6, 5, 7, 6, 11, 12, 13,
+        // Shaft sides
+        0, 4, 2, 4, 6, 2,  // Left
+        1, 3, 5, 3, 7, 5,  // Right
+        0, 1, 4, 1, 5, 4,  // Back
+        // Arrowhead sides
+        8, 11, 10, 11, 13, 10,  // Left
+        9, 10, 12, 10, 13, 12,  // Right
+        8, 9, 11, 9, 12, 11,    // Back
+    ];
     
-    // Top face (pointing up)
-    indices.extend_from_slice(&[4, 5, 6, 5, 7, 6, 11, 12, 13]);
-    normals.extend_from_slice(&[[0.0, 1.0, 0.0]; 9]);
-    
-    // Shaft sides
-    // Left side
-    indices.extend_from_slice(&[0, 4, 2, 4, 6, 2]);
-    normals.extend_from_slice(&[[-1.0, 0.0, 0.0]; 6]);
-    
-    // Right side
-    indices.extend_from_slice(&[1, 3, 5, 3, 7, 5]);
-    normals.extend_from_slice(&[[1.0, 0.0, 0.0]; 6]);
-    
-    // Back side
-    indices.extend_from_slice(&[0, 1, 4, 1, 5, 4]);
-    normals.extend_from_slice(&[[0.0, 0.0, -1.0]; 6]);
-    
-    // Arrowhead sides
-    // Left side of arrowhead
-    indices.extend_from_slice(&[8, 11, 10, 11, 13, 10]);
-    normals.extend_from_slice(&[[-0.7, 0.0, 0.3]; 6]);
-    
-    // Right side of arrowhead
-    indices.extend_from_slice(&[9, 10, 12, 10, 13, 12]);
-    normals.extend_from_slice(&[[0.7, 0.0, 0.3]; 6]);
-    
-    // Back of arrowhead (connecting to shaft)
-    indices.extend_from_slice(&[8, 9, 11, 9, 12, 11]);
-    normals.extend_from_slice(&[[0.0, 0.0, -1.0]; 6]);
-    
-    let uvs = vertices.iter().map(|_| [0.5, 0.5]).collect::<Vec<_>>();
+    let uvs: Vec<[f32; 2]> = vertices.iter().map(|_| [0.5, 0.5]).collect();
     
     Mesh::new(bevy::render::mesh::PrimitiveTopology::TriangleList, Default::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
