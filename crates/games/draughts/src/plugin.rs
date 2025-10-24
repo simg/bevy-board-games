@@ -6,7 +6,8 @@ use crate::win_detection::{
 };
 use crate::move_history::{
     MoveHistory, setup_move_history_ui, record_move_system, 
-    update_move_history_display, cleanup_move_history_ui, reset_move_history_on_game_restart
+    update_move_history_display, cleanup_move_history_ui, reset_move_history_on_game_restart,
+    detect_move_hover, render_move_arrows, style_move_hover
 };
 
 /// Plugin for the Draughts game
@@ -34,6 +35,9 @@ impl Plugin for DraughtsPlugin {
                 record_move_system,
                 update_move_history_display,
                 reset_move_history_on_game_restart,
+                detect_move_hover,
+                render_move_arrows,
+                style_move_hover,
             ).run_if(in_state(AppState::InGame)))
             .add_systems(OnExit(AppState::InGame), (cleanup_draughts_game, cleanup_move_history_ui));
     }
@@ -245,9 +249,9 @@ fn render_pieces_system(
         return;
     }
     
-    // Despawn all existing pieces
+    // Despawn all existing pieces (recursively to remove crowns)
     for (entity, _) in existing_pieces.iter() {
-        commands.entity(entity).despawn();
+        commands.entity(entity).despawn_recursive();
     }
     
     // Create materials
@@ -268,6 +272,18 @@ fn render_pieces_system(
     let piece_mesh = meshes.add(Cylinder::new(0.4, 0.15));
     let king_mesh = meshes.add(Cylinder::new(0.4, 0.3));
     
+    // Create crown material (gold)
+    let crown_material = materials.add(StandardMaterial {
+        base_color: Color::srgb(1.0, 0.84, 0.0),
+        metallic: 0.8,
+        perceptual_roughness: 0.2,
+        emissive: LinearRgba::new(0.3, 0.25, 0.0, 1.0),
+        ..default()
+    });
+    
+    // Create crown mesh - flat crown shape
+    let crown_mesh = meshes.add(create_flat_crown_mesh());
+    
     // Spawn pieces based on current state
     for row in 0..8 {
         for col in 0..8 {
@@ -285,7 +301,7 @@ fn render_pieces_system(
                     piece_mesh.clone()
                 };
                 
-                commands.spawn((
+                let piece_entity = commands.spawn((
                     PbrBundle {
                         mesh,
                         material,
@@ -294,10 +310,243 @@ fn render_pieces_system(
                     },
                     DraughtsPieceEntity { position: coord },
                     Selectable { position: coord },
-                ));
+                )).id();
+                
+                // Add crown on top of kings
+                if piece.is_king {
+                    commands.entity(piece_entity).with_children(|parent| {
+                        parent.spawn(PbrBundle {
+                            mesh: crown_mesh.clone(),
+                            material: crown_material.clone(),
+                            transform: Transform::from_xyz(
+                                0.0,
+                                0.16,  // Just above the top surface of the king cylinder
+                                0.0,
+                            )
+                            .with_scale(Vec3::splat(0.35)),
+                            ..default()
+                        });
+                    });
+                }
             }
         }
     }
+}
+
+/// Create a flat crown mesh like a cookie cutter shape
+fn create_flat_crown_mesh() -> Mesh {
+    let radius = 0.25;
+    let height = 0.02;
+    let num_points = 5;
+    
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    let mut normals = Vec::new();
+    
+    let y_bottom = -height / 2.0;
+    let y_top = height / 2.0;
+    
+    // Create crown outline in XZ plane (like looking down at it)
+    let mut outline_points = Vec::new();
+    
+    // Create a star-like crown with 5 points
+    for i in 0..(num_points * 2) {
+        let angle = (i as f32 / (num_points * 2) as f32) * std::f32::consts::TAU;
+        let r = if i % 2 == 0 {
+            radius  // Tall point (outer)
+        } else {
+            radius * 0.6  // Valley (inner)
+        };
+        
+        let x = angle.cos() * r;
+        let z = angle.sin() * r;
+        outline_points.push([x, z]);
+    }
+    
+    // Create center point for triangulation
+    let center_bottom = vertices.len() as u32;
+    vertices.push([0.0, y_bottom, 0.0]);
+    normals.push([0.0, -1.0, 0.0]);
+    
+    let center_top = vertices.len() as u32;
+    vertices.push([0.0, y_top, 0.0]);
+    normals.push([0.0, 1.0, 0.0]);
+    
+    // Bottom face vertices
+    let bottom_start = vertices.len() as u32;
+    for [x, z] in &outline_points {
+        vertices.push([*x, y_bottom, *z]);
+        normals.push([0.0, -1.0, 0.0]);
+    }
+    
+    // Top face vertices
+    let top_start = vertices.len() as u32;
+    for [x, z] in &outline_points {
+        vertices.push([*x, y_top, *z]);
+        normals.push([0.0, 1.0, 0.0]);
+    }
+    
+    let num_outline = outline_points.len() as u32;
+    
+    // Bottom face triangles (from center)
+    for i in 0..num_outline {
+        let next = (i + 1) % num_outline;
+        indices.push(center_bottom);
+        indices.push(bottom_start + i);
+        indices.push(bottom_start + next);
+    }
+    
+    // Top face triangles (from center, reversed winding)
+    for i in 0..num_outline {
+        let next = (i + 1) % num_outline;
+        indices.push(center_top);
+        indices.push(top_start + next);
+        indices.push(top_start + i);
+    }
+    
+    // Side faces
+    for i in 0..num_outline {
+        let next = (i + 1) % num_outline;
+        
+        let p1 = outline_points[i as usize];
+        let p2 = outline_points[next as usize];
+        
+        // Normal pointing outward
+        let mid_x = (p1[0] + p2[0]) * 0.5;
+        let mid_z = (p1[1] + p2[1]) * 0.5;
+        let len = (mid_x * mid_x + mid_z * mid_z).sqrt();
+        let normal = [mid_x / len, 0.0, mid_z / len];
+        
+        let side_start = vertices.len() as u32;
+        vertices.push([p1[0], y_bottom, p1[1]]);
+        vertices.push([p2[0], y_bottom, p2[1]]);
+        vertices.push([p1[0], y_top, p1[1]]);
+        vertices.push([p2[0], y_top, p2[1]]);
+        normals.extend_from_slice(&[normal, normal, normal, normal]);
+        
+        indices.push(side_start);
+        indices.push(side_start + 1);
+        indices.push(side_start + 2);
+        
+        indices.push(side_start + 1);
+        indices.push(side_start + 3);
+        indices.push(side_start + 2);
+    }
+    
+    let uvs = vertices.iter().map(|_| [0.5, 0.5]).collect::<Vec<_>>();
+    
+    Mesh::new(bevy::render::mesh::PrimitiveTopology::TriangleList, Default::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(bevy::render::mesh::Indices::U32(indices))
+}
+
+/// Create a simple crown mesh for king pieces
+fn create_crown_mesh() -> Mesh {
+    // Create crown in XZ plane (like the arrow), with Y as thickness
+    let width = 0.5;
+    let depth = 0.15;  
+    let thickness = 0.03;
+    let num_points = 5;
+    
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    let mut normals = Vec::new();
+    
+    let y_bottom = -thickness / 2.0;
+    let y_top = thickness / 2.0;
+    
+    // Create crown profile points in XZ plane
+    let mut profile = Vec::new();
+    
+    // Base of crown (back edge)
+    profile.push([-width / 2.0, 0.0]);
+    profile.push([width / 2.0, 0.0]);
+    
+    // Create 5 points along the front
+    for i in 0..=num_points {
+        let x = -width / 2.0 + (i as f32 / num_points as f32) * width;
+        let z = if i % 2 == 1 {
+            depth  // Tall point sticking forward
+        } else {
+            depth * 0.5  // Valley
+        };
+        profile.push([x, z]);
+    }
+    
+    // Bottom face vertices
+    let bottom_start = vertices.len();
+    for [x, z] in &profile {
+        vertices.push([*x, y_bottom, *z]);
+        normals.push([0.0, -1.0, 0.0]);
+    }
+    
+    // Top face vertices
+    let top_start = vertices.len();
+    for [x, z] in &profile {
+        vertices.push([*x, y_top, *z]);
+        normals.push([0.0, 1.0, 0.0]);
+    }
+    
+    // Triangulate bottom face
+    for i in 1..(profile.len() - 1) {
+        indices.push(bottom_start as u32);
+        indices.push((bottom_start + i) as u32);
+        indices.push((bottom_start + i + 1) as u32);
+    }
+    
+    // Triangulate top face (reversed winding)
+    for i in 1..(profile.len() - 1) {
+        indices.push(top_start as u32);
+        indices.push((top_start + i + 1) as u32);
+        indices.push((top_start + i) as u32);
+    }
+    
+    // Create side edges
+    for i in 0..(profile.len() - 1) {
+        let v1 = profile[i];
+        let v2 = profile[i + 1];
+        
+        let dx = v2[0] - v1[0];
+        let dz = v2[1] - v1[1];
+        
+        // Normal perpendicular to edge in XZ plane
+        let normal = [-dz, 0.0, dx];
+        let len = (normal[0] * normal[0] + normal[2] * normal[2]).sqrt();
+        let normal = if len > 0.0001 {
+            [normal[0] / len, 0.0, normal[2] / len]
+        } else {
+            [0.0, 0.0, 1.0]
+        };
+        
+        let side_start = vertices.len() as u32;
+        
+        // Add 4 vertices for this edge segment
+        vertices.push([v1[0], y_bottom, v1[1]]);
+        vertices.push([v2[0], y_bottom, v2[1]]);
+        vertices.push([v1[0], y_top, v1[1]]);
+        vertices.push([v2[0], y_top, v2[1]]);
+        
+        normals.extend_from_slice(&[normal, normal, normal, normal]);
+        
+        // Two triangles
+        indices.push(side_start);
+        indices.push(side_start + 1);
+        indices.push(side_start + 2);
+        
+        indices.push(side_start + 1);
+        indices.push(side_start + 3);
+        indices.push(side_start + 2);
+    }
+    
+    let uvs = vertices.iter().map(|_| [0.5, 0.5]).collect::<Vec<_>>();
+    
+    Mesh::new(bevy::render::mesh::PrimitiveTopology::TriangleList, Default::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(bevy::render::mesh::Indices::U32(indices))
 }
 
 /// System to update the CurrentTurn resource when the game state changes

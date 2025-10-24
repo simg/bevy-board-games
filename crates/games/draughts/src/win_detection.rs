@@ -160,7 +160,7 @@ pub(crate) fn show_win_notification(
                                     ))
                                     .with_children(|parent| {
                                         parent.spawn(TextBundle::from_section(
-                                            "Exit",
+                                            "Admit Defeat",
                                             TextStyle {
                                                 font_size: 20.0,
                                                 color: Color::WHITE,

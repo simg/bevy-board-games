@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use board_games_core::{MoveCompleted, Coordinate, Player};
+use board_games_core::{MoveCompleted, Coordinate, Player, BoardConfig};
 
 const MAX_HISTORY_DISPLAY: usize = 10;
 
@@ -53,12 +53,32 @@ pub(crate) struct MoveHistoryContainer;
 #[derive(Component)]
 pub(crate) struct MoveHistoryEntry;
 
+/// Component to store move data in each history entry for hover detection
+#[derive(Component, Clone)]
+pub(crate) struct MoveData {
+    pub from: Coordinate,
+    pub to: Coordinate,
+}
+
+/// Resource to track which move is currently being hovered
+#[derive(Resource, Default)]
+pub(crate) struct HoveredMove {
+    pub move_data: Option<(Coordinate, Coordinate)>, // (from, to)
+}
+
+/// Component marker for move arrow visuals
+#[derive(Component)]
+pub(crate) struct MoveArrow;
+
 /// Setup the move history UI below the turn indicator
 pub(crate) fn setup_move_history_ui(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    // Initialize hovered move resource
+    commands.init_resource::<HoveredMove>();
+    
     // Create materials for the piece representations
     let red_material = materials.add(StandardMaterial {
         base_color: Color::srgb(0.8, 0.1, 0.1),
@@ -187,11 +207,18 @@ pub(crate) fn update_move_history_display(
                         flex_direction: FlexDirection::Row,
                         align_items: AlignItems::Center,
                         column_gap: Val::Px(8.0),
+                        padding: UiRect::all(Val::Px(4.0)),
                         ..default()
                     },
+                    background_color: BackgroundColor(Color::NONE),
                     ..default()
                 },
+                Interaction::None,
                 MoveHistoryEntry,
+                MoveData {
+                    from: record.from,
+                    to: record.to,
+                },
             ))
             .with_children(|parent| {
                 // Piece indicator (colored circle)
@@ -261,4 +288,218 @@ pub(crate) fn reset_move_history_on_game_restart(
     }
     
     *last_piece_count = current_pieces;
+}
+
+/// System to detect when move history entries are hovered
+pub(crate) fn detect_move_hover(
+    mut hovered_move: ResMut<HoveredMove>,
+    interaction_query: Query<(&Interaction, &MoveData), (Changed<Interaction>, With<MoveHistoryEntry>)>,
+) {
+    for (interaction, move_data) in interaction_query.iter() {
+        match *interaction {
+            Interaction::Hovered => {
+                hovered_move.move_data = Some((move_data.from, move_data.to));
+            }
+            Interaction::None => {
+                // Only clear if this was the hovered move
+                if let Some((from, to)) = hovered_move.move_data {
+                    if from == move_data.from && to == move_data.to {
+                        hovered_move.move_data = None;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// System to render arrows on the board for hovered moves
+pub(crate) fn render_move_arrows(
+    mut commands: Commands,
+    hovered_move: Res<HoveredMove>,
+    board_config: Res<BoardConfig>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    arrow_query: Query<Entity, With<MoveArrow>>,
+) {
+    // If the hovered move hasn't changed, do nothing
+    if !hovered_move.is_changed() {
+        return;
+    }
+
+    // Despawn existing arrows
+    for entity in arrow_query.iter() {
+        commands.entity(entity).despawn_recursive();
+    }
+
+    // Spawn new arrow if a move is hovered
+    if let Some((from, to)) = hovered_move.move_data {
+        spawn_arrow(&mut commands, &board_config, &mut meshes, &mut materials, from, to);
+    }
+}
+
+/// Helper function to spawn an arrow between two coordinates
+fn spawn_arrow(
+    commands: &mut Commands,
+    board_config: &BoardConfig,
+    meshes: &mut ResMut<Assets<Mesh>>,
+    materials: &mut ResMut<Assets<StandardMaterial>>,
+    from: Coordinate,
+    to: Coordinate,
+) {
+    // Convert board coordinates to world positions
+    // Board squares are centered at (col + 0.5, row + 0.5)
+    let from_pos = Vec3::new(
+        from.col as f32 + 0.5,
+        0.5, // Float above the pieces
+        from.row as f32 + 0.5,
+    );
+    let to_pos = Vec3::new(
+        to.col as f32 + 0.5,
+        0.5,
+        to.row as f32 + 0.5,
+    );
+
+    let direction = to_pos - from_pos;
+    let distance = direction.length();
+
+    // Create arrow material (semi-transparent yellow/gold)
+    let arrow_material = materials.add(StandardMaterial {
+        base_color: Color::srgba(1.0, 0.85, 0.0, 0.8),
+        emissive: LinearRgba::new(1.0, 0.85, 0.0, 0.5),
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+
+    // Calculate arrow orientation (rotate to point from -> to)
+    // Arrow mesh points in +Z direction, so we need to rotate to match the direction
+    let direction_horizontal = Vec3::new(direction.x, 0.0, direction.z).normalize();
+    let rotation = Quat::from_rotation_arc(Vec3::Z, direction_horizontal);
+
+    // Create a stylized flat arrow (shaft + head as one mesh)
+    let arrow_mesh = create_stylized_arrow_mesh(distance);
+    
+    commands.spawn((
+        PbrBundle {
+            mesh: meshes.add(arrow_mesh),
+            material: arrow_material,
+            transform: Transform {
+                translation: from_pos,
+                rotation,
+                ..default()
+            },
+            ..default()
+        },
+        MoveArrow,
+    ));
+}
+
+/// Create a flat stylized arrow mesh (like design software arrows)
+fn create_stylized_arrow_mesh(length: f32) -> Mesh {
+    let shaft_width = 0.12;
+    let shaft_length = length * 0.7;
+    let head_width = 0.35;
+    let head_length = length * 0.3;
+    let thickness = 0.05; // 3D thickness
+    
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    let mut normals = Vec::new();
+    
+    // Create a 3D extruded arrow shape
+    // Bottom face (y = -thickness/2)
+    let y_bottom = -thickness / 2.0;
+    let y_top = thickness / 2.0;
+    
+    // Shaft bottom vertices
+    vertices.extend_from_slice(&[
+        [-shaft_width / 2.0, y_bottom, 0.0],           // 0
+        [shaft_width / 2.0, y_bottom, 0.0],            // 1
+        [-shaft_width / 2.0, y_bottom, shaft_length],  // 2
+        [shaft_width / 2.0, y_bottom, shaft_length],   // 3
+    ]);
+    
+    // Shaft top vertices
+    vertices.extend_from_slice(&[
+        [-shaft_width / 2.0, y_top, 0.0],           // 4
+        [shaft_width / 2.0, y_top, 0.0],            // 5
+        [-shaft_width / 2.0, y_top, shaft_length],  // 6
+        [shaft_width / 2.0, y_top, shaft_length],   // 7
+    ]);
+    
+    // Arrowhead bottom vertices
+    vertices.extend_from_slice(&[
+        [-head_width / 2.0, y_bottom, shaft_length],   // 8
+        [head_width / 2.0, y_bottom, shaft_length],    // 9
+        [0.0, y_bottom, shaft_length + head_length],   // 10
+    ]);
+    
+    // Arrowhead top vertices
+    vertices.extend_from_slice(&[
+        [-head_width / 2.0, y_top, shaft_length],   // 11
+        [head_width / 2.0, y_top, shaft_length],    // 12
+        [0.0, y_top, shaft_length + head_length],   // 13
+    ]);
+    
+    // Bottom face (pointing down)
+    indices.extend_from_slice(&[0, 2, 1, 1, 2, 3, 8, 10, 9]);
+    normals.extend_from_slice(&[[0.0, -1.0, 0.0]; 9]);
+    
+    // Top face (pointing up)
+    indices.extend_from_slice(&[4, 5, 6, 5, 7, 6, 11, 12, 13]);
+    normals.extend_from_slice(&[[0.0, 1.0, 0.0]; 9]);
+    
+    // Shaft sides
+    // Left side
+    indices.extend_from_slice(&[0, 4, 2, 4, 6, 2]);
+    normals.extend_from_slice(&[[-1.0, 0.0, 0.0]; 6]);
+    
+    // Right side
+    indices.extend_from_slice(&[1, 3, 5, 3, 7, 5]);
+    normals.extend_from_slice(&[[1.0, 0.0, 0.0]; 6]);
+    
+    // Back side
+    indices.extend_from_slice(&[0, 1, 4, 1, 5, 4]);
+    normals.extend_from_slice(&[[0.0, 0.0, -1.0]; 6]);
+    
+    // Arrowhead sides
+    // Left side of arrowhead
+    indices.extend_from_slice(&[8, 11, 10, 11, 13, 10]);
+    normals.extend_from_slice(&[[-0.7, 0.0, 0.3]; 6]);
+    
+    // Right side of arrowhead
+    indices.extend_from_slice(&[9, 10, 12, 10, 13, 12]);
+    normals.extend_from_slice(&[[0.7, 0.0, 0.3]; 6]);
+    
+    // Back of arrowhead (connecting to shaft)
+    indices.extend_from_slice(&[8, 9, 11, 9, 12, 11]);
+    normals.extend_from_slice(&[[0.0, 0.0, -1.0]; 6]);
+    
+    let uvs = vertices.iter().map(|_| [0.5, 0.5]).collect::<Vec<_>>();
+    
+    Mesh::new(bevy::render::mesh::PrimitiveTopology::TriangleList, Default::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vertices)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(bevy::render::mesh::Indices::U32(indices))
+}
+
+/// System to add visual feedback when hovering over move entries
+pub(crate) fn style_move_hover(
+    mut interaction_query: Query<
+        (&Interaction, &mut BackgroundColor),
+        (Changed<Interaction>, With<MoveHistoryEntry>),
+    >,
+) {
+    for (interaction, mut bg_color) in interaction_query.iter_mut() {
+        match *interaction {
+            Interaction::Hovered => {
+                *bg_color = BackgroundColor(Color::srgba(0.3, 0.3, 0.4, 0.5));
+            }
+            Interaction::None => {
+                *bg_color = BackgroundColor(Color::NONE);
+            }
+            _ => {}
+        }
+    }
 }
