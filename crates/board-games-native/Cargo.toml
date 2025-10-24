@@ -27,3 +27,4 @@ bevy = { workspace = true, default-features = false, features = [
 ] }
 board-games-core = { path = "../board-games-core" }
 draughts = { path = "../games/draughts" }
+chess = { path = "../games/chess" }

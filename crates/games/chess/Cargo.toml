@@ -1,0 +1,16 @@
+[package]
+name = "chess"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+bevy = { workspace = true, default-features = false, features = [
+    "bevy_render",
+    "bevy_pbr",
+    "bevy_sprite",
+    "bevy_text", 
+    "bevy_ui",
+    "bevy_asset",
+] }
+board-games-core = { path = "../../board-games-core" }
+serde = { workspace = true }

@@ -46,6 +46,9 @@ struct UiCamera;
 #[derive(Component)]
 struct DraughtsButton;
 
+#[derive(Component)]
+struct ChessButton;
+
 fn setup_cameras(mut commands: Commands) {
     // Spawn a 2D camera for UI that persists across all states
     commands.spawn((Camera2dBundle::default(), UiCamera));
@@ -239,6 +242,32 @@ fn setup_game_selection(mut commands: Commands) {
                 ));
             });
             
+            // Chess button
+            parent.spawn((
+                ButtonBundle {
+                    style: Style {
+                        width: Val::Px(200.0),
+                        height: Val::Px(50.0),
+                        margin: UiRect::all(Val::Px(10.0)),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                    background_color: Color::srgb(0.2, 0.4, 0.6).into(),
+                    ..default()
+                },
+                ChessButton,
+            )).with_children(|parent| {
+                parent.spawn(TextBundle::from_section(
+                    "Chess",
+                    TextStyle {
+                        font_size: 24.0,
+                        color: Color::WHITE,
+                        ..default()
+                    },
+                ));
+            });
+            
             // Back button
             parent.spawn((
                 ButtonBundle {
@@ -270,6 +299,7 @@ fn setup_game_selection(mut commands: Commands) {
 
 fn handle_game_selection_buttons(
     draughts_button_query: Query<&Interaction, (Changed<Interaction>, With<DraughtsButton>)>,
+    chess_button_query: Query<&Interaction, (Changed<Interaction>, With<ChessButton>)>,
     back_button_query: Query<&Interaction, (Changed<Interaction>, With<BackButton>)>,
     mut next_state: ResMut<NextState<AppState>>,
     mut current_game: ResMut<crate::CurrentGame>,
@@ -282,14 +312,20 @@ fn handle_game_selection_buttons(
         }
     }
     
+    for interaction in &chess_button_query {
+        if *interaction == Interaction::Pressed {
+            info!("Chess button pressed! Changing to InGame state...");
+            current_game.name = Some("chess".to_string());
+            next_state.set(AppState::InGame);
+        }
+    }
+    
     for interaction in &back_button_query {
         if *interaction == Interaction::Pressed {
             next_state.set(AppState::MainMenu);
         }
     }
-}
-
-fn setup_game_ui(_commands: Commands) {
+}fn setup_game_ui(_commands: Commands) {
     // Don't spawn any UI overlay - let the 3D game render directly
     info!("Game UI setup - no overlay, 3D game will render");
 }

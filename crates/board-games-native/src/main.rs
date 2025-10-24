@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use board_games_core::*;
-use draughts::{DraughtsPlugin, AIPlugin, Difficulty};
+use draughts::DraughtsPlugin;
+use chess::ChessPlugin;
 
 fn main() {
     App::new()
@@ -29,18 +30,10 @@ fn main() {
         .add_event::<GameReset>()
         .add_plugins(UIPlugin)
         .add_plugins(CameraControlPlugin)
+        .add_plugins(InputPlugin)
+        .add_plugins(SelectionVisualPlugin)
+        .add_plugins(TurnIndicatorPlugin)
         .add_plugins(DraughtsPlugin)
-        .add_plugins(AIPlugin {
-            player: Player::Two,
-            difficulty: Difficulty::Medium,
-            delay_seconds: 0.8,
-        })
-        .add_systems(Startup, start_game)
+        .add_plugins(ChessPlugin)
         .run();
-}
-
-fn start_game(mut next_state: ResMut<NextState<AppState>>) {
-    // Immediately transition to InGame state for testing
-    next_state.set(AppState::InGame);
-    info!("Starting game - transitioning to InGame state");
 }

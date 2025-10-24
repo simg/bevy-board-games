@@ -7,6 +7,7 @@ pub struct TurnIndicatorPlugin;
 impl Plugin for TurnIndicatorPlugin {
     fn build(&self, app: &mut App) {
         app
+            .init_resource::<PlayerColors>()
             .add_systems(OnEnter(AppState::InGame), setup_turn_indicator)
             .add_systems(Update, update_turn_indicator.run_if(in_state(AppState::InGame)))
             .add_systems(OnExit(AppState::InGame), cleanup_turn_indicator);
@@ -33,6 +34,22 @@ impl CurrentTurn {
     }
 }
 
+/// Resource to store the colors for each player (can be set by each game)
+#[derive(Resource)]
+pub struct PlayerColors {
+    pub player_one: Color,
+    pub player_two: Color,
+}
+
+impl Default for PlayerColors {
+    fn default() -> Self {
+        Self {
+            player_one: Color::srgb(0.8, 0.1, 0.1),  // Default red
+            player_two: Color::srgb(0.1, 0.1, 0.1),  // Default black
+        }
+    }
+}
+
 /// Component marker for the turn indicator container
 #[derive(Component)]
 struct TurnIndicatorContainer;
@@ -43,6 +60,7 @@ struct TurnIndicatorPiece;
 
 fn setup_turn_indicator(
     mut commands: Commands,
+    player_colors: Res<PlayerColors>,
 ) {
     // Create a simple 2D UI element in the top-right corner
     commands
@@ -57,7 +75,7 @@ fn setup_turn_indicator(
                     border: UiRect::all(Val::Px(3.0)),
                     ..default()
                 },
-                background_color: BackgroundColor(Color::srgb(0.8, 0.1, 0.1)), // Default to Player One (red)
+                background_color: BackgroundColor(player_colors.player_one), // Default to Player One
                 border_radius: BorderRadius::all(Val::Px(30.0)), // Make it circular
                 border_color: BorderColor(Color::srgb(0.2, 0.2, 0.2)),
                 ..default()
@@ -69,6 +87,7 @@ fn setup_turn_indicator(
 
 fn update_turn_indicator(
     current_turn: Option<Res<CurrentTurn>>,
+    player_colors: Res<PlayerColors>,
     mut piece_query: Query<&mut BackgroundColor, With<TurnIndicatorPiece>>,
 ) {
     let Some(current_turn) = current_turn else {
@@ -81,8 +100,8 @@ fn update_turn_indicator(
     
     for mut background_color in piece_query.iter_mut() {
         background_color.0 = match current_turn.player {
-            Player::One => Color::srgb(0.8, 0.1, 0.1),  // Red for Player One
-            Player::Two => Color::srgb(0.1, 0.1, 0.1),  // Black for Player Two
+            Player::One => player_colors.player_one,
+            Player::Two => player_colors.player_two,
         };
     }
 }

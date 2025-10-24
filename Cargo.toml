@@ -4,6 +4,7 @@ members = [
     "crates/board-games-native", 
     "crates/board-games-wasm",
     "crates/games/draughts",
+    "crates/games/chess",
 ]
 resolver = "2"
 

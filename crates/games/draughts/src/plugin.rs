@@ -19,12 +19,7 @@ impl Plugin for DraughtsPlugin {
             .insert_resource(DraughtsGameResource::default())
             .init_resource::<MoveHistory>()
             .init_resource::<GameEndedState>()
-            .add_plugins((
-                InputPlugin,
-                SelectionVisualPlugin,
-                TurnIndicatorPlugin,
-            ))
-            .add_systems(OnEnter(AppState::InGame), (setup_draughts_game, setup_move_history_ui))
+            .add_systems(OnEnter(AppState::InGame), (setup_draughts_game, setup_move_history_ui).run_if(is_draughts_game))
             .add_systems(Update, (
                 handle_board_clicks,
                 render_pieces_system,
@@ -38,9 +33,14 @@ impl Plugin for DraughtsPlugin {
                 detect_move_hover,
                 render_move_arrows,
                 style_move_hover,
-            ).run_if(in_state(AppState::InGame)))
-            .add_systems(OnExit(AppState::InGame), (cleanup_draughts_game, cleanup_move_history_ui));
+            ).run_if(in_state(AppState::InGame).and_then(is_draughts_game)))
+            .add_systems(OnExit(AppState::InGame), (cleanup_draughts_game, cleanup_move_history_ui).run_if(is_draughts_game));
     }
+}
+
+/// Condition to check if draughts is the currently selected game
+fn is_draughts_game(current_game: Res<CurrentGame>) -> bool {
+    current_game.name.as_deref() == Some("draughts")
 }
 
 #[derive(Resource)]
@@ -162,8 +162,13 @@ fn setup_draughts_game(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     game_res: Res<DraughtsGameResource>,
+    mut player_colors: ResMut<PlayerColors>,
 ) {
     info!("Setting up draughts game...");
+    
+    // Set draughts-specific colors for the turn indicator
+    player_colors.player_one = Color::srgb(0.8, 0.1, 0.1);  // Red
+    player_colors.player_two = Color::srgb(0.1, 0.1, 0.1);  // Black
     
     // Initialize the current turn resource
     commands.insert_resource(CurrentTurn::new(game_res.state.current_player));
