@@ -56,14 +56,20 @@ fn setup_draughts_game(
 ) {
     info!("Setting up draughts game...");
     
-    // Setup 3D camera for the game
-    commands.spawn(Camera3dBundle {
-        transform: Transform::from_xyz(4.0, 8.0, 8.0)
-            .looking_at(Vec3::new(3.5, 0.0, 3.5), Vec3::Y),
-        ..default()
-    });
+    // Setup 3D camera with GameCamera component for camera controls
+    let game_camera = GameCamera::default();
+    let mut transform = Transform::default();
+    game_camera.apply_to_transform(&mut transform);
     
-    info!("Camera spawned");
+    commands.spawn((
+        Camera3dBundle {
+            transform,
+            ..default()
+        },
+        game_camera,
+    ));
+    
+    info!("Camera spawned with GameCamera component");
     
     // Add light
     commands.spawn(PointLightBundle {
@@ -192,7 +198,7 @@ fn render_board_system() {
 fn handle_piece_selection(
     mouse_button: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window>,
-    camera_query: Query<(&Camera, &GlobalTransform)>,
+    camera_query: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
     mut game_res: ResMut<DraughtsGameResource>,
     mut piece_selected_events: EventWriter<PieceSelected>,
     mut show_valid_moves_events: EventWriter<ShowValidMoves>,
@@ -203,11 +209,8 @@ fn handle_piece_selection(
     
     let window = windows.single();
     
-    // Find the active camera (should be the 3D game camera)
-    let Some((camera, camera_transform)) = camera_query.iter()
-        .find(|(cam, _)| cam.is_active)
-        .map(|(cam, transform)| (cam, transform))
-    else {
+    // Find the game camera with GameCamera component
+    let Ok((camera, camera_transform)) = camera_query.get_single() else {
         return;
     };
     
@@ -286,12 +289,18 @@ fn cleanup_draughts_game(
     mut commands: Commands,
     board_query: Query<Entity, With<DraughtsBoard>>,
     pieces_query: Query<Entity, With<DraughtsPieceEntity>>,
+    camera_query: Query<Entity, With<GameCamera>>,
 ) {
     for entity in board_query.iter() {
         commands.entity(entity).despawn();
     }
     
     for entity in pieces_query.iter() {
+        commands.entity(entity).despawn();
+    }
+    
+    // Clean up the game camera
+    for entity in camera_query.iter() {
         commands.entity(entity).despawn();
     }
 }

@@ -1,0 +1,26 @@
+# Camera Controls Quick Reference
+
+## 🔍 Zoom
+- Mouse Wheel / +/- Keys
+- Numpad +/-
+
+## 🔄 Rotate
+- Right Mouse Button + Drag
+
+## ↔️ Pan
+- WASD / Arrow Keys
+- Middle Mouse Button + Drag
+
+## 📐 Fixed Views (Numpad)
+```
+7   8   9
+  ↖ ⬆ ↗
+4 5 6
+← 🎯 →
+1   2   3
+  ↙ ⬇ ↘
+```
+5 = Reset to Default
+
+---
+Press H to hide/show this help

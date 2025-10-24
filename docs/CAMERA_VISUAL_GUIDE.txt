@@ -1,0 +1,92 @@
+# Camera Controls Visual Reference
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    3D CAMERA CONTROLS                            │
+└─────────────────────────────────────────────────────────────────┘
+
+╔═══════════════════════════════════════════════════════════════╗
+║                         🔍 ZOOM                                ║
+╠═══════════════════════════════════════════════════════════════╣
+║                                                                ║
+║   Mouse Wheel  ↑↓    Zoom In/Out                              ║
+║   + / -              Zoom In/Out                              ║
+║   Numpad + / -       Zoom In/Out                              ║
+║                                                                ║
+║   Range: 4.0 → 20.0 units                                     ║
+║                                                                ║
+╚═══════════════════════════════════════════════════════════════╝
+
+╔═══════════════════════════════════════════════════════════════╗
+║                      🔄 ROTATION                               ║
+╠═══════════════════════════════════════════════════════════════╣
+║                                                                ║
+║   Right Mouse Button + Drag                                   ║
+║                                                                ║
+║   ← → Horizontal = Orbit Around Board                        ║
+║   ↑ ↓ Vertical   = Change Viewing Angle                      ║
+║                                                                ║
+║   Full 360° horizontal rotation                               ║
+║   Vertical limited to prevent camera flip                     ║
+║                                                                ║
+╚═══════════════════════════════════════════════════════════════╝
+
+╔═══════════════════════════════════════════════════════════════╗
+║                       ↔️ PAN (MOVE)                            ║
+╠═══════════════════════════════════════════════════════════════╣
+║                                                                ║
+║   KEYBOARD:                                                   ║
+║                                                                ║
+║            W / ↑                                              ║
+║              │                                                ║
+║      A / ← ──┼── D / →                                        ║
+║              │                                                ║
+║            S / ↓                                              ║
+║                                                                ║
+║   MOUSE:                                                      ║
+║   Middle Button + Drag = Pan in any direction                ║
+║                                                                ║
+╚═══════════════════════════════════════════════════════════════╝
+
+╔═══════════════════════════════════════════════════════════════╗
+║                  📐 FIXED VIEWS (Numpad)                       ║
+╠═══════════════════════════════════════════════════════════════╣
+║                                                                ║
+║          Numpad Layout (Bird's Eye View):                     ║
+║                                                                ║
+║              7       8       9                                ║
+║              ↖      ⬆       ↗                                 ║
+║           Front   Top-    Front                               ║
+║           -Left   Down    -Right                              ║
+║                                                                ║
+║              4       5       6                                ║
+║              ←      🎯       →                                ║
+║            Left   Default  Right                              ║
+║                                                                ║
+║              1       2       3                                ║
+║              ↙      ⬇       ↘                                 ║
+║            Back   Bottom   Back                               ║
+║            -Left           -Right                             ║
+║                                                                ║
+║   Press 5 to RESET to default diagonal view                  ║
+║                                                                ║
+╚═══════════════════════════════════════════════════════════════╝
+
+╔═══════════════════════════════════════════════════════════════╗
+║                      💡 TIPS                                   ║
+╠═══════════════════════════════════════════════════════════════╣
+║                                                                ║
+║  • Start with Numpad 5 if you get disoriented                ║
+║  • Use Numpad 8 for strategic top-down view                  ║
+║  • Right-drag to find your perfect viewing angle             ║
+║  • Middle-drag to examine specific board areas               ║
+║  • Combine zoom + rotation for cinematic views               ║
+║  • All controls work simultaneously                          ║
+║                                                                ║
+╚═══════════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────────────┐
+│  Camera controls are active in all games (Draughts, Chess, etc) │
+│  ESC returns to main menu                                        │
+└─────────────────────────────────────────────────────────────────┘
+```

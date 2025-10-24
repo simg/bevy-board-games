@@ -28,6 +28,7 @@ fn main() {
         .add_event::<RedoRequested>()
         .add_event::<GameReset>()
         .add_plugins(UIPlugin)
+        .add_plugins(CameraControlPlugin)
         .add_plugins(DraughtsPlugin)
         .run();
 }

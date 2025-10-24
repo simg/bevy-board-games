@@ -39,6 +39,7 @@ See [ROADMAP.md](docs/ROADMAP.md) for detailed development plan.
 - 🎮 **Multiple Platforms**: Native desktop and web browser support
 - 🎲 **Extensible Architecture**: Easy to add new board games
 - 🎨 **3D Graphics**: Built with Bevy's modern ECS architecture
+- 🎥 **Advanced Camera Controls**: Zoom, pan, rotate, and preset views
 - 🚀 **High Performance**: Optimized for both native and WASM targets
 - 🎯 **Pure Rust**: Type-safe game logic with minimal runtime errors
 - 🔌 **Plugin System**: Games integrate as Bevy plugins
@@ -70,8 +71,9 @@ See [docs/SETUP.md](docs/SETUP.md) for complete development setup instructions.
 
 ## Documentation
 
-- � **[Getting Started](docs/GETTING_STARTED.md)** - New to the project? Start here!
-- �📖 [Setup Guide](docs/SETUP.md) - Development environment setup
+- 🚀 **[Getting Started](docs/GETTING_STARTED.md)** - New to the project? Start here!
+- [Setup Guide](docs/SETUP.md) - Development environment setup
+- 🎥 **[Camera Controls](docs/CAMERA_CONTROLS.md)** - How to navigate the 3D board
 - 🗺️ [Roadmap](docs/ROADMAP.md) - Project roadmap and future plans
 - 🏗️ [Architecture](docs/ARCHITECTURE.md) - System design and patterns
 - 🤝 [Contributing](CONTRIBUTING.md) - How to contribute (coming soon)
