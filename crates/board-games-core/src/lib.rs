@@ -7,6 +7,7 @@ pub mod camera;
 pub mod input;
 pub mod selection_visual;
 pub mod turn_indicator;
+pub mod animation;
 
 pub use board::*;
 pub use game::*;
@@ -17,3 +18,4 @@ pub use camera::*;
 pub use input::*;
 pub use selection_visual::*;
 pub use turn_indicator::*;
+pub use animation::*;

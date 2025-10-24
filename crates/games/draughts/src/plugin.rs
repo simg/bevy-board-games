@@ -19,14 +19,25 @@ impl Plugin for DraughtsPlugin {
             .insert_resource(DraughtsGameResource::default())
             .init_resource::<MoveHistory>()
             .init_resource::<GameEndedState>()
-            .add_systems(OnEnter(AppState::InGame), (setup_draughts_game, setup_move_history_ui).run_if(is_draughts_game))
+            .add_event::<AnimationCompleted>()
+            .add_systems(OnEnter(AppState::InGame), (
+                setup_draughts_game,
+                load_piece_sound,
+                setup_move_history_ui,
+            ).run_if(is_draughts_game))
             .add_systems(Update, (
                 handle_board_clicks,
                 render_pieces_system,
+                animate_pieces_system,
                 update_current_turn,
+                // AI systems (will be no-op if AIPlayer resource doesn't exist)
+                crate::ai_system::ai_think_system,
+                crate::ai_system::ai_execute_move_system,
+                // Win detection and UI
                 check_win_condition_system,
                 show_win_notification,
                 handle_win_notification_buttons,
+                // Move history systems
                 record_move_system,
                 update_move_history_display,
                 reset_move_history_on_game_restart,
@@ -34,7 +45,11 @@ impl Plugin for DraughtsPlugin {
                 render_move_arrows,
                 style_move_hover,
             ).run_if(in_state(AppState::InGame).and_then(is_draughts_game)))
-            .add_systems(OnExit(AppState::InGame), (cleanup_draughts_game, cleanup_move_history_ui).run_if(is_draughts_game));
+            .add_systems(OnExit(AppState::InGame), (
+                cleanup_draughts_game,
+                cleanup_piece_sound,
+                cleanup_move_history_ui,
+            ).run_if(is_draughts_game));
     }
 }
 
@@ -70,11 +85,12 @@ pub struct DraughtsPieceEntity {
 
 /// System to handle board clicks and update selection state
 fn handle_board_clicks(
+    mut commands: Commands,
     mut click_events: EventReader<BoardClicked>,
     mut selection_state: ResMut<SelectionState>,
     mut game_res: ResMut<DraughtsGameResource>,
     mut move_completed_events: EventWriter<MoveCompleted>,
-    _piece_query: Query<(Entity, &DraughtsPieceEntity)>,
+    mut pieces: Query<(Entity, &mut DraughtsPieceEntity, &Transform)>,
 ) {
     for click_event in click_events.read() {
         let clicked_pos = click_event.position;
@@ -92,12 +108,46 @@ fn handle_board_clicks(
                     let move_clone = valid_move.clone();
                     let previous_player = game_res.state.current_player;
                     
+                    // Find the piece entity that's moving and despawn any captured pieces
+                    let mut moving_piece_info: Option<(Entity, Transform)> = None;
+                    let mut captured_entities: Vec<Entity> = Vec::new();
+                    
+                    for (entity, piece, transform) in pieces.iter() {
+                        if piece.position == selected_pos {
+                            moving_piece_info = Some((entity, *transform));
+                        } else if !move_clone.captured.is_empty() {
+                            if move_clone.captured.contains(&piece.position) {
+                                captured_entities.push(entity);
+                            }
+                        }
+                    }
+                    
+                    // Despawn captured pieces immediately
+                    for entity in captured_entities {
+                        commands.entity(entity).despawn_recursive();
+                    }
+                    
                     // Split the borrow - access game and state separately
                     let DraughtsGameResource { game, state } = &mut *game_res;
                     
                     // Execute the move
                     if game.make_move(state, &move_clone).is_ok() {
                         info!("Move executed: {:?} -> {:?}", selected_pos, clicked_pos);
+                        
+                        // Start animation if we found the piece
+                        if let Some((entity, current_transform)) = moving_piece_info {
+                            let target_x = clicked_pos.col as f32 + 0.5;
+                            let target_z = clicked_pos.row as f32 + 0.5;
+                            let target_pos = Vec3::new(target_x, current_transform.translation.y, target_z);
+                            
+                            // Update the piece's logical position immediately
+                            if let Ok((_, mut piece_entity, _)) = pieces.get_mut(entity) {
+                                piece_entity.position = clicked_pos;
+                            }
+                            
+                            // Start the animation
+                            start_piece_animation(&mut commands, entity, target_pos, &current_transform, 0.5);
+                        }
                         
                         move_completed_events.send(MoveCompleted {
                             player: previous_player,
@@ -247,16 +297,41 @@ fn render_pieces_system(
     game_res: Res<DraughtsGameResource>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    existing_pieces: Query<(Entity, &DraughtsPieceEntity)>,
+    existing_pieces: Query<(Entity, &DraughtsPieceEntity, &Transform), Without<PieceAnimation>>,
+    animating_pieces: Query<&DraughtsPieceEntity, With<PieceAnimation>>,
 ) {
     // Only update when state changes
     if !game_res.is_changed() {
         return;
     }
     
-    // Despawn all existing pieces (recursively to remove crowns)
-    for (entity, _) in existing_pieces.iter() {
-        commands.entity(entity).despawn_recursive();
+    // Build a map of current piece positions (excluding pieces that are animating)
+    let mut existing_map: std::collections::HashMap<Coordinate, Entity> = std::collections::HashMap::new();
+    for (entity, piece_entity, _) in existing_pieces.iter() {
+        existing_map.insert(piece_entity.position, entity);
+    }
+    
+    // Also track animating pieces - don't despawn them
+    let animating_positions: std::collections::HashSet<Coordinate> = 
+        animating_pieces.iter().map(|p| p.position).collect();
+    
+    // Track which positions should have pieces
+    let mut target_positions: std::collections::HashSet<Coordinate> = std::collections::HashSet::new();
+    
+    for row in 0..8 {
+        for col in 0..8 {
+            let coord = Coordinate::new(row, col);
+            if game_res.state.get_piece(coord).is_some() {
+                target_positions.insert(coord);
+            }
+        }
+    }
+    
+    // Despawn pieces that no longer exist (captures) and aren't animating
+    for (coord, entity) in existing_map.iter() {
+        if !target_positions.contains(coord) && !animating_positions.contains(coord) {
+            commands.entity(*entity).despawn_recursive();
+        }
     }
     
     // Create materials
@@ -289,11 +364,16 @@ fn render_pieces_system(
     // Create crown mesh - flat crown shape
     let crown_mesh = meshes.add(create_flat_crown_mesh());
     
-    // Spawn pieces based on current state
+    // Spawn pieces that are new (and not already animating to that position)
     for row in 0..8 {
         for col in 0..8 {
             let coord = Coordinate::new(row, col);
             if let Some(piece) = game_res.state.get_piece(coord) {
+                // Skip if piece already exists at this position or is animating
+                if existing_map.contains_key(&coord) || animating_positions.contains(&coord) {
+                    continue;
+                }
+                
                 let material = if piece.player == Player::One {
                     player_one_material.clone()
                 } else {
@@ -588,4 +668,24 @@ fn cleanup_draughts_game(
     for entity in camera_query.iter() {
         commands.entity(entity).despawn();
     }
+}
+
+/// System to load the piece movement sound effect
+fn load_piece_sound(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+) {
+    info!("Loading piece movement sound effect...");
+    let sound_handle = asset_server.load("sounds/piece_move.wav");
+    commands.insert_resource(PieceMoveSoundEffect {
+        handle: sound_handle,
+    });
+    info!("Piece movement sound resource created");
+}
+
+/// System to cleanup the sound resource
+fn cleanup_piece_sound(
+    mut commands: Commands,
+) {
+    commands.remove_resource::<PieceMoveSoundEffect>();
 }

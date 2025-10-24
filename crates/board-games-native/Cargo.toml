@@ -19,6 +19,8 @@ bevy = { workspace = true, default-features = false, features = [
     "bevy_gltf",
     "bevy_audio",
     "vorbis",
+    "wav",
+    "symphonia-all",
     "tonemapping_luts",
     "png",
     "jpeg",

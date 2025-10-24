@@ -43,8 +43,13 @@ impl AIPlayer {
 /// System to trigger AI thinking when it's their turn
 pub fn ai_think_system(
     game_res: Res<DraughtsGameResource>,
-    mut ai_player: ResMut<AIPlayer>,
+    mut ai_player: Option<ResMut<AIPlayer>>,
 ) {
+    // Skip if AI is not enabled (no AIPlayer resource)
+    let Some(mut ai_player) = ai_player else {
+        return;
+    };
+    
     // Only think if AI is enabled and it's their turn
     if !ai_player.enabled {
         return;
@@ -73,11 +78,18 @@ pub fn ai_think_system(
 
 /// System to execute AI moves after thinking time
 pub fn ai_execute_move_system(
+    mut commands: Commands,
     time: Res<Time>,
     mut game_res: ResMut<DraughtsGameResource>,
-    mut ai_player: ResMut<AIPlayer>,
+    mut ai_player: Option<ResMut<AIPlayer>>,
     mut move_events: EventWriter<board_games_core::events::MoveCompleted>,
+    mut pieces: Query<(Entity, &mut crate::plugin::DraughtsPieceEntity, &Transform)>,
 ) {
+    // Skip if AI is not enabled (no AIPlayer resource)
+    let Some(mut ai_player) = ai_player else {
+        return;
+    };
+    
     if !ai_player.enabled {
         return;
     }
@@ -90,11 +102,43 @@ pub fn ai_execute_move_system(
         if let Some(ai_move) = ai_player.pending_move.take() {
             let player = ai_player.player();
             
+            // Find the piece entity that's moving and despawn any captured pieces
+            let mut moving_piece_info: Option<(Entity, Transform)> = None;
+            let mut captured_entities: Vec<Entity> = Vec::new();
+            
+            for (entity, piece, transform) in pieces.iter() {
+                if piece.position == ai_move.from {
+                    moving_piece_info = Some((entity, *transform));
+                } else if !ai_move.captured.is_empty() && ai_move.captured.contains(&piece.position) {
+                    captured_entities.push(entity);
+                }
+            }
+            
+            // Despawn captured pieces immediately
+            for entity in captured_entities {
+                commands.entity(entity).despawn_recursive();
+            }
+            
             // Split the borrow to avoid conflict
             let DraughtsGameResource { game, state } = &mut *game_res;
             
             match game.make_move(state, &ai_move) {
                 Ok(_) => {
+                    // Start animation if we found the piece
+                    if let Some((entity, current_transform)) = moving_piece_info {
+                        let target_x = ai_move.to.col as f32 + 0.5;
+                        let target_z = ai_move.to.row as f32 + 0.5;
+                        let target_pos = Vec3::new(target_x, current_transform.translation.y, target_z);
+                        
+                        // Update the piece's logical position immediately
+                        if let Ok((_, mut piece_entity, _)) = pieces.get_mut(entity) {
+                            piece_entity.position = ai_move.to;
+                        }
+                        
+                        // Start the animation
+                        board_games_core::start_piece_animation(&mut commands, entity, target_pos, &current_transform, 0.5);
+                    }
+                    
                     // Broadcast move event for UI updates
                     move_events.send(board_games_core::events::MoveCompleted {
                         player,

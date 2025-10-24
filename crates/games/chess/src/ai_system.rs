@@ -82,10 +82,12 @@ pub fn ai_think_system(
 
 /// System to execute AI moves after thinking time
 pub fn ai_execute_move_system(
+    mut commands: Commands,
     time: Res<Time>,
     mut game_res: ResMut<ChessGameResource>,
     mut ai_player: Option<ResMut<AIPlayer>>,
     mut move_events: EventWriter<board_games_core::events::MoveCompleted>,
+    mut pieces: Query<(Entity, &mut crate::plugin::ChessPieceEntity, &Transform)>,
 ) {
     // Skip if AI is not enabled (no AIPlayer resource)
     let Some(mut ai_player) = ai_player else {
@@ -104,11 +106,43 @@ pub fn ai_execute_move_system(
         if let Some(ai_move) = ai_player.pending_move.take() {
             let player = ai_player.player();
             
+            // Find the piece entity that's moving and despawn any captured piece
+            let mut moving_piece_info: Option<(Entity, Transform)> = None;
+            let mut captured_entity: Option<Entity> = None;
+            
+            for (entity, piece, transform) in pieces.iter() {
+                if piece.position == ai_move.from {
+                    moving_piece_info = Some((entity, *transform));
+                } else if piece.position == ai_move.to {
+                    captured_entity = Some(entity);
+                }
+            }
+            
+            // Despawn captured piece immediately
+            if let Some(entity) = captured_entity {
+                commands.entity(entity).despawn_recursive();
+            }
+            
             // Split the borrow to avoid conflict
             let ChessGameResource { game, state } = &mut *game_res;
             
             match game.make_move(state, &ai_move) {
                 Ok(_) => {
+                    // Start animation if we found the piece
+                    if let Some((entity, current_transform)) = moving_piece_info {
+                        let target_x = ai_move.to.col as f32 + 0.5;
+                        let target_z = ai_move.to.row as f32 + 0.5;
+                        let target_pos = Vec3::new(target_x, current_transform.translation.y, target_z);
+                        
+                        // Update the piece's logical position immediately
+                        if let Ok((_, mut piece_entity, _)) = pieces.get_mut(entity) {
+                            piece_entity.position = ai_move.to;
+                        }
+                        
+                        // Start the animation
+                        board_games_core::start_piece_animation(&mut commands, entity, target_pos, &current_transform, 0.5);
+                    }
+                    
                     // Broadcast move event for UI updates
                     move_events.send(board_games_core::events::MoveCompleted {
                         player,

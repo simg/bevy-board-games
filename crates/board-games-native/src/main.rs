@@ -1,9 +1,12 @@
 use bevy::prelude::*;
 use board_games_core::*;
-use draughts::DraughtsPlugin;
-use chess::{ChessPlugin, create_ai_opponent, Difficulty};
+use draughts::{DraughtsPlugin, create_ai_opponent as create_draughts_ai, Difficulty as DraughtsDifficulty};
+use chess::{ChessPlugin, create_ai_opponent as create_chess_ai, Difficulty as ChessDifficulty};
 
 fn main() {
+    // Try to use PulseAudio/PipeWire for better compatibility
+    std::env::set_var("SDL_AUDIODRIVER", "pulse");
+    
     // Get the workspace root directory
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
     let workspace_root = std::path::Path::new(manifest_dir)
@@ -50,6 +53,8 @@ fn main() {
         .add_plugins(DraughtsPlugin)
         .add_plugins(ChessPlugin)
         // Enable Chess AI playing as Player One (Black) on Medium difficulty
-        .add_plugins(create_ai_opponent(Player::One, Difficulty::Medium))
+        .add_plugins(create_chess_ai(Player::One, ChessDifficulty::Medium))
+        // Enable Draughts AI playing as Player Two (Black) on Medium difficulty
+        .add_plugins(create_draughts_ai(Player::Two, DraughtsDifficulty::Medium))
         .run();
 }
