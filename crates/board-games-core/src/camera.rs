@@ -34,9 +34,9 @@ pub struct GameCamera {
 impl Default for GameCamera {
     fn default() -> Self {
         Self {
-            target: Vec3::new(3.5, 0.0, 3.5), // Center of 8x8 board
+            target: Vec3::new(4.0, 0.0, 4.0), // Center of 8x8 board (now offset by 0.5)
             distance: 10.0,
-            rotation: Vec2::new(0.785, 0.955), // ~45 degrees azimuth, ~55 degrees elevation
+            rotation: Vec2::new(-std::f32::consts::FRAC_PI_2, 0.955), // -90 degrees (facing from Player One's side), ~55 degrees elevation
         }
     }
 }
@@ -115,7 +115,7 @@ impl CameraPreset {
     pub fn to_rotation(&self) -> Vec2 {
         use std::f32::consts::PI;
         match self {
-            CameraPreset::Default => Vec2::new(PI * 0.25, PI * 0.3),        // 45° azimuth, ~55° elevation
+            CameraPreset::Default => Vec2::new(-PI * 0.5, PI * 0.3),        // Player One's perspective - facing from south (-90°)
             CameraPreset::TopDown => Vec2::new(0.0, PI * 0.5 - 0.01),       // Top view
             CameraPreset::Bottom => Vec2::new(0.0, 0.01),                   // Bottom view
             CameraPreset::LeftSide => Vec2::new(-PI * 0.5, PI * 0.3),       // Left side
@@ -248,7 +248,7 @@ fn camera_rotate_system(
     mut mouse_motion_events: EventReader<MouseMotion>,
     settings: Res<CameraSettings>,
     mut camera_query: Query<&mut GameCamera>,
-    windows: Query<&Window>,
+    _windows: Query<&Window>,
 ) {
     let Ok(mut camera) = camera_query.get_single_mut() else {
         return;

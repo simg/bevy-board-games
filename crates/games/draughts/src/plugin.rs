@@ -9,12 +9,16 @@ impl Plugin for DraughtsPlugin {
     fn build(&self, app: &mut App) {
         app
             .insert_resource(DraughtsGameResource::default())
+            .add_plugins((
+                InputPlugin,
+                SelectionVisualPlugin,
+                TurnIndicatorPlugin,
+            ))
             .add_systems(OnEnter(AppState::InGame), setup_draughts_game)
             .add_systems(Update, (
-                handle_piece_selection,
-                handle_move_execution,
-                render_board_system,
+                handle_board_clicks,
                 render_pieces_system,
+                update_current_turn,
             ).run_if(in_state(AppState::InGame)))
             .add_systems(OnExit(AppState::InGame), cleanup_draughts_game);
     }
@@ -24,8 +28,6 @@ impl Plugin for DraughtsPlugin {
 pub struct DraughtsGameResource {
     pub game: DraughtsGame,
     pub state: DraughtsState,
-    pub selected_piece: Option<Coordinate>,
-    pub valid_moves: Vec<Move>,
 }
 
 impl Default for DraughtsGameResource {
@@ -35,8 +37,6 @@ impl Default for DraughtsGameResource {
         Self {
             game,
             state,
-            selected_piece: None,
-            valid_moves: Vec::new(),
         }
     }
 }
@@ -49,12 +49,105 @@ pub struct DraughtsPieceEntity {
     pub position: Coordinate,
 }
 
+/// System to handle board clicks and update selection state
+fn handle_board_clicks(
+    mut click_events: EventReader<BoardClicked>,
+    mut selection_state: ResMut<SelectionState>,
+    mut game_res: ResMut<DraughtsGameResource>,
+    mut move_completed_events: EventWriter<MoveCompleted>,
+    _piece_query: Query<(Entity, &DraughtsPieceEntity)>,
+) {
+    for click_event in click_events.read() {
+        let clicked_pos = click_event.position;
+        info!("Processing click at: {:?}", clicked_pos);
+        
+        // If a piece is already selected, try to move it
+        if let Some(selected_pos) = selection_state.selected_position {
+            // Check if clicked position is a valid move
+            if selection_state.is_valid_move(clicked_pos) {
+                // Find the move in the game's valid moves
+                let all_moves = game_res.game.valid_moves(&game_res.state);
+                if let Some(valid_move) = all_moves.iter()
+                    .find(|m| m.from == selected_pos && m.to == clicked_pos) 
+                {
+                    let move_clone = valid_move.clone();
+                    let previous_player = game_res.state.current_player;
+                    
+                    // Split the borrow - access game and state separately
+                    let DraughtsGameResource { game, state } = &mut *game_res;
+                    
+                    // Execute the move
+                    if game.make_move(state, &move_clone).is_ok() {
+                        info!("Move executed: {:?} -> {:?}", selected_pos, clicked_pos);
+                        
+                        move_completed_events.send(MoveCompleted {
+                            player: previous_player,
+                            mv: move_clone,
+                        });
+                        
+                        // Clear selection
+                        selection_state.clear();
+                    }
+                }
+            } else {
+                // Clicked elsewhere, try to select a new piece
+                attempt_piece_selection(clicked_pos, &mut selection_state, &game_res);
+            }
+        } else {
+            // No piece selected, try to select one
+            attempt_piece_selection(clicked_pos, &mut selection_state, &game_res);
+        }
+    }
+}
+
+/// Helper function to attempt selecting a piece
+fn attempt_piece_selection(
+    position: Coordinate,
+    selection_state: &mut SelectionState,
+    game_res: &DraughtsGameResource,
+) {
+    info!("Attempting to select piece at {:?}", position);
+    
+    if let Some(piece) = game_res.state.get_piece(position) {
+        info!("Found piece: player={:?}, current_player={:?}", piece.player, game_res.state.current_player);
+        
+        if piece.player == game_res.state.current_player {
+            // Get valid moves for this piece
+            let all_moves = game_res.game.valid_moves(&game_res.state);
+            info!("Total valid moves in game: {}", all_moves.len());
+            
+            let valid_moves: Vec<Coordinate> = all_moves
+                .into_iter()
+                .filter(|m| m.from == position)
+                .map(|m| m.to)
+                .collect();
+            
+            info!("Valid moves for this piece: {}", valid_moves.len());
+            
+            if !valid_moves.is_empty() {
+                selection_state.select(position, valid_moves);
+                info!("Piece selected at {:?} with {} valid moves", position, selection_state.valid_moves.len());
+            } else {
+                info!("No valid moves for piece at {:?}", position);
+            }
+        } else {
+            info!("Not current player's piece");
+        }
+    } else {
+        info!("No piece at {:?}", position);
+    }
+}
+
 fn setup_draughts_game(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    game_res: Res<DraughtsGameResource>,
 ) {
     info!("Setting up draughts game...");
+    
+    // Initialize the current turn resource
+    commands.insert_resource(CurrentTurn::new(game_res.state.current_player));
     
     // Setup 3D camera with GameCamera component for camera controls
     let game_camera = GameCamera::default();
@@ -110,7 +203,7 @@ fn setup_draughts_game(
                 PbrBundle {
                     mesh: square_mesh.clone(),
                     material,
-                    transform: Transform::from_xyz(col as f32, 0.0, row as f32),
+                    transform: Transform::from_xyz(col as f32 + 0.5, 0.0, row as f32 + 0.5),
                     ..default()
                 },
                 BoardSquare {
@@ -130,7 +223,7 @@ fn render_pieces_system(
     game_res: Res<DraughtsGameResource>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    existing_pieces: Query<Entity, With<DraughtsPieceEntity>>,
+    existing_pieces: Query<(Entity, &DraughtsPieceEntity)>,
 ) {
     // Only update when state changes
     if !game_res.is_changed() {
@@ -138,7 +231,7 @@ fn render_pieces_system(
     }
     
     // Despawn all existing pieces
-    for entity in existing_pieces.iter() {
+    for (entity, _) in existing_pieces.iter() {
         commands.entity(entity).despawn();
     }
     
@@ -181,108 +274,31 @@ fn render_pieces_system(
                     PbrBundle {
                         mesh,
                         material,
-                        transform: Transform::from_xyz(col as f32, 0.3, row as f32),
+                        transform: Transform::from_xyz(col as f32 + 0.5, 0.3, row as f32 + 0.5),
                         ..default()
                     },
                     DraughtsPieceEntity { position: coord },
+                    Selectable { position: coord },
                 ));
             }
         }
     }
 }
 
-fn render_board_system() {
-    // Board rendering is static, handled in setup
-}
-
-fn handle_piece_selection(
-    mouse_button: Res<ButtonInput<MouseButton>>,
-    windows: Query<&Window>,
-    camera_query: Query<(&Camera, &GlobalTransform), With<GameCamera>>,
-    mut game_res: ResMut<DraughtsGameResource>,
-    mut piece_selected_events: EventWriter<PieceSelected>,
-    mut show_valid_moves_events: EventWriter<ShowValidMoves>,
+/// System to update the CurrentTurn resource when the game state changes
+fn update_current_turn(
+    game_res: Res<DraughtsGameResource>,
+    current_turn: Option<ResMut<CurrentTurn>>,
+    mut commands: Commands,
 ) {
-    if !mouse_button.just_pressed(MouseButton::Left) {
-        return;
-    }
-    
-    let window = windows.single();
-    
-    // Find the game camera with GameCamera component
-    let Ok((camera, camera_transform)) = camera_query.get_single() else {
-        return;
-    };
-    
-    if let Some(cursor_pos) = window.cursor_position() {
-        // Cast ray from camera through cursor
-        if let Some(ray) = camera.viewport_to_world(camera_transform, cursor_pos) {
-            // Simple plane intersection at y=0
-            if ray.direction.y.abs() > 0.001 {
-                let t = -ray.origin.y / ray.direction.y;
-                if t > 0.0 {
-                    let hit_point = ray.origin + ray.direction * t;
-                    let col = hit_point.x.round() as i32;
-                    let row = hit_point.z.round() as i32;
-                    
-                    let clicked_pos = Coordinate::new(row, col);
-                    
-                    if clicked_pos.is_valid(8) {
-                        handle_square_click(&mut game_res, clicked_pos, &mut piece_selected_events, &mut show_valid_moves_events);
-                    }
-                }
-            }
+    if let Some(mut current_turn) = current_turn {
+        if game_res.is_changed() {
+            current_turn.player = game_res.state.current_player;
         }
+    } else if game_res.is_changed() {
+        // Initialize if it doesn't exist yet
+        commands.insert_resource(CurrentTurn::new(game_res.state.current_player));
     }
-}
-
-fn handle_square_click(
-    game_res: &mut DraughtsGameResource,
-    clicked_pos: Coordinate,
-    piece_selected_events: &mut EventWriter<PieceSelected>,
-    show_valid_moves_events: &mut EventWriter<ShowValidMoves>,
-) {
-    // If a piece is already selected, try to move it
-    if let Some(selected) = game_res.selected_piece {
-        // Check if clicked position is a valid move
-        if let Some(valid_move) = game_res.valid_moves.iter().find(|m| m.to == clicked_pos) {
-            // Execute the move
-            if game_res.game.make_move(&mut game_res.state, valid_move).is_ok() {
-                info!("Move executed: {:?} -> {:?}", selected, clicked_pos);
-            }
-        }
-        
-        // Deselect piece
-        game_res.selected_piece = None;
-        game_res.valid_moves.clear();
-    } else {
-        // Try to select a piece at clicked position
-        if let Some(piece) = game_res.state.get_piece(clicked_pos) {
-            if piece.player == game_res.state.current_player {
-                game_res.selected_piece = Some(clicked_pos);
-                game_res.valid_moves = game_res.game.valid_moves(&game_res.state)
-                    .into_iter()
-                    .filter(|m| m.from == clicked_pos)
-                    .collect();
-                
-                piece_selected_events.send(PieceSelected {
-                    position: clicked_pos,
-                    player: piece.player,
-                });
-                
-                let valid_positions: Vec<_> = game_res.valid_moves.iter().map(|m| m.to).collect();
-                show_valid_moves_events.send(ShowValidMoves {
-                    positions: valid_positions,
-                });
-                
-                info!("Piece selected at {:?}", clicked_pos);
-            }
-        }
-    }
-}
-
-fn handle_move_execution() {
-    // Move execution is handled in handle_piece_selection
 }
 
 fn cleanup_draughts_game(

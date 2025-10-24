@@ -30,5 +30,12 @@ fn main() {
         .add_plugins(UIPlugin)
         .add_plugins(CameraControlPlugin)
         .add_plugins(DraughtsPlugin)
+        .add_systems(Startup, start_game)
         .run();
+}
+
+fn start_game(mut next_state: ResMut<NextState<AppState>>) {
+    // Immediately transition to InGame state for testing
+    next_state.set(AppState::InGame);
+    info!("Starting game - transitioning to InGame state");
 }

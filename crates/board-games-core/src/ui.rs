@@ -289,7 +289,7 @@ fn handle_game_selection_buttons(
     }
 }
 
-fn setup_game_ui(mut commands: Commands) {
+fn setup_game_ui(_commands: Commands) {
     // Don't spawn any UI overlay - let the 3D game render directly
     info!("Game UI setup - no overlay, 3D game will render");
 }

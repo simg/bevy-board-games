@@ -12,13 +12,17 @@
 - [x] 3D rendering system with Bevy
 - [x] Basic UI (main menu, game selection)
 - [x] Native and WASM build configurations
+- [x] Mouse interaction with 3D board (raycasting)
+- [x] Move validation and highlighting (visual feedback)
+- [x] Turn-based gameplay (local human vs human)
+- [x] Turn indicator UI
+- [x] Camera controls (zoom, pan, rotate, view presets)
 
 ### In Progress
 
-- [ ] Mouse interaction with 3D board
-- [ ] Move validation and highlighting
-- [ ] Turn-based gameplay (local human vs human)
 - [ ] Win condition detection and game over screen
+- [ ] Multi-jump capture testing
+- [ ] King piece promotion animation
 
 ### Next Steps
 

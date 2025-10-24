@@ -53,55 +53,65 @@ Use this checklist to get your Board Games platform up and running.
 
 ### UI Navigation
 
-- [ ] Main menu buttons are clickable
-- [ ] "Play" takes you to game selection
-- [ ] "Draughts" starts the game
-- [ ] ESC returns to main menu
+- [x] Main menu buttons are clickable
+- [x] "Play" takes you to game selection
+- [x] "Draughts" starts the game
+- [x] ESC returns to main menu
 
 ### Game Board
 
-- [ ] 3D board renders with alternating colors
-- [ ] Pieces appear in starting positions
-- [ ] Red/dark pieces visible
-- [ ] Board is visible from camera angle
+- [x] 3D board renders with alternating colors
+- [x] Pieces appear in starting positions
+- [x] Red/dark pieces visible
+- [x] Board is visible from camera angle
+- [x] Pieces properly centered in squares
+- [x] Camera positioned from player's perspective
 
 ### Basic Interaction
 
-- [ ] Can click on board (even if selection doesn't work yet)
-- [ ] No crashes when clicking pieces
-- [ ] Console shows debug output (optional)
+- [x] Can click on board
+- [x] Mouse hover detection works
+- [x] No crashes when clicking pieces
+- [x] Console shows debug output
 
-## ☐ Phase 4: Fix Critical Issues (Development)
+## ☐ Phase 4: Piece Selection & Movement (COMPLETED)
 
 ### Mouse Interaction
 
-- [ ] Enable debug logging: `RUST_LOG=debug cargo run --bin board-games`
-- [ ] Click on pieces, watch console for coordinate output
-- [ ] Verify raycasting hits correct squares
-- [ ] Fix coordinate transformation if needed
+- [x] Click on pieces to select them
+- [x] Selected piece shows yellow highlight
+- [x] Valid moves show green highlights
+- [x] Hover shows blue highlight on squares
+- [x] Raycasting correctly detects board coordinates
+- [x] Coordinate transformation working properly
 
 ### Move Validation
 
-- [ ] Select a piece (should have valid moves)
-- [ ] Click destination square
-- [ ] Piece should move if valid
-- [ ] Invalid moves should be rejected
+- [x] Select a piece (shows valid moves)
+- [x] Click destination square
+- [x] Piece moves to valid destination
+- [x] Invalid moves are rejected
+- [x] Captures work correctly
+- [x] Turn switches after valid move
 
 ### Visual Feedback
 
-- [ ] Selected piece should be visually distinct
-- [ ] Valid move squares should be highlighted
-- [ ] Move animations (nice-to-have)
+- [x] Selected piece has yellow highlight
+- [x] Valid move squares have green highlights
+- [x] Hover feedback shows blue highlight
+- [x] Turn indicator in top-right corner
+- [x] Turn indicator changes color with player
 
 ## ☐ Phase 5: Complete Gameplay Loop
 
 ### Full Game Test
 
-- [ ] Start new game
-- [ ] Player One makes a move
-- [ ] Turn switches to Player Two
-- [ ] Player Two makes a move
-- [ ] Continue until capture
+- [x] Start new game
+- [x] Player One makes a move
+- [x] Turn switches to Player Two
+- [x] Player Two makes a move
+- [x] Pieces capture correctly
+- [x] Pieces capture correctly
 - [ ] Test multi-jump captures
 - [ ] Play until game over
 - [ ] Winner is announced
@@ -112,6 +122,15 @@ Use this checklist to get your Board Games platform up and running.
 - [ ] Mandatory captures enforced
 - [ ] No valid moves = game over
 - [ ] Can start new game after completion
+
+### Camera Controls
+
+- [x] Mouse wheel zoom works
+- [x] WASD/Arrow keys pan camera
+- [x] Middle mouse drag rotates camera
+- [x] Right mouse drag pans camera
+- [x] NumPad 5 resets to player view
+- [x] Other NumPad keys change view angles
 
 ## ☐ Phase 6: WASM Build (Optional)
 
@@ -193,13 +212,13 @@ You've successfully completed setup when:
 - Phase 1: 15 minutes
 - Phase 2: 20 minutes (first build is slow)
 - Phase 3: 5 minutes
-- Phase 4: 2-4 hours (debugging)
-- Phase 5: 2-3 hours (polish)
+- Phase 4: ✅ COMPLETED (piece selection & movement working)
+- Phase 5: 1-2 hours (remaining: multi-jump, game over UI)
 - Phase 6: 1-2 hours (if doing WASM)
 - Phase 7: 4-8 hours (nice-to-haves)
 - Phase 8: 30 minutes
 
-**Total Time to Playable**: ~4-8 hours of focused development
+**Total Time to Playable**: ✅ Game is now playable! Remaining time for polish: ~2-4 hours
 
 ## 🆘 Getting Stuck?
 

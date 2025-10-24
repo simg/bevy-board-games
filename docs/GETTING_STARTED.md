@@ -76,37 +76,37 @@ Once running, you should see:
 
 ## 🐛 Known Issues to Fix
 
-The game is structurally complete but needs these fixes to be fully playable:
+The game is structurally complete and fully playable! These remaining features would enhance the experience:
 
-### Critical (Blocks Gameplay)
+### Critical (Blocks Full Gameplay)
 
-1. **Mouse interaction needs debugging** - Piece selection might not work perfectly
-2. **Move highlighting** - Valid moves should be highlighted but may not display
-3. **Multi-jump captures** - Sequential captures need testing
-4. **Game over screen** - Missing UI when game ends
+1. **Multi-jump captures** - Sequential captures need testing
+2. **Game over screen** - Missing UI when game ends
+3. **King promotion** - Needs visual feedback/animation
 
 ### Important (UX)
 
-5. **Camera controls** - Add zoom and rotation
-6. **Move animation** - Pieces should animate when moving
-7. **Sound effects** - No audio currently
-8. **Turn indicator** - Show whose turn it is
+4. **Move animation** - Pieces should animate when moving
+5. **Sound effects** - No audio currently
+6. **Captured pieces display** - Show what pieces have been captured
 
 ### Nice to Have
 
-9. **Piece textures** - Using basic colors now
-10. **Board customization** - Only one theme available
-11. **Settings screen** - Currently empty
-12. **Help/Tutorial** - No in-game instructions
+7. **Piece textures** - Using basic colors now
+8. **Board customization** - Only one theme available
+9. **Settings screen** - Currently empty
+10. **Help/Tutorial** - No in-game instructions
 
 ## 🎯 Recommended Development Order
 
-### Week 1: Make It Playable
+### Week 1: Complete Core Features ✓ MOSTLY DONE
 
-- [ ] Fix mouse raycasting for reliable piece selection
-- [ ] Implement move highlighting system
-- [ ] Add turn indicator UI
+- [x] Fix mouse raycasting for reliable piece selection
+- [x] Implement move highlighting system
+- [x] Add turn indicator UI
+- [x] Add camera controls (zoom, pan, rotate)
 - [ ] Create game over screen
+- [ ] Test multi-jump captures
 - [ ] Test full game playthrough
 
 ### Week 2: Polish & Features
