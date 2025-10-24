@@ -292,7 +292,17 @@ impl DraughtsGame {
             None => return moves,
         };
         
-        let directions = vec![(-1, -1), (-1, 1), (1, -1), (1, 1)];
+        // Get valid capture directions based on piece type
+        let directions = if piece.is_king {
+            // Kings can capture in all diagonal directions
+            vec![(-1, -1), (-1, 1), (1, -1), (1, 1)]
+        } else if piece.player == Player::One {
+            // Regular Player One pieces can only capture forward (downward)
+            vec![(1, -1), (1, 1)]
+        } else {
+            // Regular Player Two pieces can only capture forward (upward)
+            vec![(-1, -1), (-1, 1)]
+        };
         
         for (dr, dc) in directions {
             let jump_over = Coordinate::new(pos.row + dr, pos.col + dc);

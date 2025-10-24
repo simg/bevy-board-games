@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 use board_games_core::*;
-use draughts::DraughtsPlugin;
+use draughts::{DraughtsPlugin, AIPlugin, Difficulty};
 
 fn main() {
     App::new()
@@ -30,6 +30,11 @@ fn main() {
         .add_plugins(UIPlugin)
         .add_plugins(CameraControlPlugin)
         .add_plugins(DraughtsPlugin)
+        .add_plugins(AIPlugin {
+            player: Player::Two,
+            difficulty: Difficulty::Medium,
+            delay_seconds: 0.8,
+        })
         .add_systems(Startup, start_game)
         .run();
 }
