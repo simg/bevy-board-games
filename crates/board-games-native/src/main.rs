@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use board_games_core::*;
 use draughts::DraughtsPlugin;
-use chess::ChessPlugin;
+use chess::{ChessPlugin, create_ai_opponent, Difficulty};
 
 fn main() {
     App::new()
@@ -35,5 +35,7 @@ fn main() {
         .add_plugins(TurnIndicatorPlugin)
         .add_plugins(DraughtsPlugin)
         .add_plugins(ChessPlugin)
+        // Enable Chess AI playing as Player One (Black) on Medium difficulty
+        .add_plugins(create_ai_opponent(Player::One, Difficulty::Medium))
         .run();
 }

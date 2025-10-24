@@ -200,6 +200,18 @@ impl ChessState {
             false
         }
     }
+    
+    /// Get all valid moves for a specific player (used by AI for mobility calculation)
+    pub fn get_all_valid_moves(&self, player: Player) -> Vec<Move> {
+        // Create a temporary game instance to generate moves
+        let game = ChessGame::new();
+        
+        // Create a temporary state with the specified player as current
+        let mut temp_state = self.clone();
+        temp_state.current_player = player;
+        
+        crate::moves::generate_all_moves(&game, &temp_state)
+    }
 }
 
 impl Default for ChessState {

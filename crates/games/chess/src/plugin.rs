@@ -4,6 +4,34 @@ use crate::{ChessGame, ChessState};
 use crate::pieces::PieceType;
 
 /// Plugin for the Chess game
+/// 
+/// # AI Support
+/// 
+/// To enable AI opponent, add the AIPlugin to your app:
+/// 
+/// ```rust,ignore
+/// use chess::{ChessPlugin, AIPlugin, Difficulty};
+/// use board_games_core::Player;
+/// 
+/// app
+///     .add_plugins(ChessPlugin)
+///     .add_plugins(AIPlugin {
+///         player: Player::One,        // AI plays as black
+///         difficulty: Difficulty::Medium,
+///         delay_seconds: 0.8,
+///     });
+/// ```
+/// 
+/// Or use the helper function:
+/// 
+/// ```rust,ignore
+/// use chess::{ChessPlugin, create_ai_opponent, Difficulty};
+/// use board_games_core::Player;
+/// 
+/// app
+///     .add_plugins(ChessPlugin)
+///     .add_plugins(create_ai_opponent(Player::One, Difficulty::Hard));
+/// ```
 pub struct ChessPlugin;
 
 impl Plugin for ChessPlugin {
@@ -15,6 +43,9 @@ impl Plugin for ChessPlugin {
                 handle_board_clicks,
                 render_pieces_system,
                 update_current_turn,
+                // AI systems (will be no-op if AIPlayer resource doesn't exist)
+                crate::ai_system::ai_think_system,
+                crate::ai_system::ai_execute_move_system,
             ).run_if(in_state(AppState::InGame).and_then(is_chess_game)))
             .add_systems(OnExit(AppState::InGame), cleanup_chess_game.run_if(is_chess_game));
     }
