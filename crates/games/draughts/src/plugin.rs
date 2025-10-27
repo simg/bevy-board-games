@@ -29,6 +29,7 @@ impl Plugin for DraughtsPlugin {
                 handle_board_clicks,
                 render_pieces_system,
                 animate_pieces_system,
+                handle_promotion_after_animation,
                 update_current_turn,
                 // AI systems (will be no-op if AIPlayer resource doesn't exist)
                 crate::ai_system::ai_think_system,
@@ -307,7 +308,7 @@ fn render_pieces_system(
     game_res: Res<DraughtsGameResource>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    existing_pieces: Query<(Entity, &DraughtsPieceEntity, &Transform), (Without<PieceAnimation>, Without<CapturedPiece>)>,
+    existing_pieces: Query<(Entity, &DraughtsPieceEntity, &Transform, Option<&Children>), (Without<PieceAnimation>, Without<CapturedPiece>)>,
     animating_pieces: Query<&DraughtsPieceEntity, With<PieceAnimation>>,
 ) {
     // Only update when state changes
@@ -316,9 +317,9 @@ fn render_pieces_system(
     }
     
     // Build a map of current piece positions (excluding pieces that are animating)
-    let mut existing_map: std::collections::HashMap<Coordinate, Entity> = std::collections::HashMap::new();
-    for (entity, piece_entity, _) in existing_pieces.iter() {
-        existing_map.insert(piece_entity.position, entity);
+    let mut existing_map: std::collections::HashMap<Coordinate, (Entity, Option<&Children>)> = std::collections::HashMap::new();
+    for (entity, piece_entity, _, children) in existing_pieces.iter() {
+        existing_map.insert(piece_entity.position, (entity, children));
     }
     
     // Also track animating pieces - don't despawn them
@@ -338,7 +339,7 @@ fn render_pieces_system(
     }
     
     // Despawn pieces that no longer exist (captures) and aren't animating
-    for (coord, entity) in existing_map.iter() {
+    for (coord, (entity, _)) in existing_map.iter() {
         if !target_positions.contains(coord) && !animating_positions.contains(coord) {
             commands.entity(*entity).despawn_recursive();
         }
@@ -375,13 +376,36 @@ fn render_pieces_system(
     let crown_mesh = meshes.add(create_flat_crown_mesh());
     
     // Spawn pieces that are new (and not already animating to that position)
+    // Also check existing pieces for promotions
     for row in 0..8 {
         for col in 0..8 {
             let coord = Coordinate::new(row, col);
             if let Some(piece) = game_res.state.get_piece(coord) {
-                // Skip if piece already exists at this position or is animating
-                if existing_map.contains_key(&coord) || animating_positions.contains(&coord) {
-                    continue;
+                // Check if piece already exists at this position
+                if let Some((entity, children)) = existing_map.get(&coord) {
+                    // Piece exists - check if it needs to be promoted to king
+                    if piece.is_king {
+                        // Check if this piece has a crown child (indicating it's already a king visually)
+                        let has_crown = children.map_or(false, |c| !c.is_empty());
+                        
+                        if !has_crown {
+                            // Piece needs to be promoted! Despawn and recreate
+                            info!("Promoting piece at {:?} to king", coord);
+                            commands.entity(*entity).despawn_recursive();
+                            // Fall through to recreate it below
+                        } else {
+                            // Already a king, skip
+                            continue;
+                        }
+                    } else {
+                        // Regular piece already exists, skip
+                        continue;
+                    }
+                } else {
+                    // Piece doesn't exist yet, check if it's animating to this position
+                    if animating_positions.contains(&coord) {
+                        continue;
+                    }
                 }
                 
                 let material = if piece.player == Player::One {
@@ -422,6 +446,64 @@ fn render_pieces_system(
                             ..default()
                         });
                     });
+                }
+            }
+        }
+    }
+}
+
+/// Handle visual promotion after animation completes
+fn handle_promotion_after_animation(
+    mut commands: Commands,
+    game_res: Res<DraughtsGameResource>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut animation_events: EventReader<AnimationCompleted>,
+    pieces: Query<(&DraughtsPieceEntity, &Handle<StandardMaterial>, &Transform, Option<&Children>)>,
+) {
+    for event in animation_events.read() {
+        // Check if this piece needs visual promotion
+        if let Ok((piece_entity, current_material, transform, children)) = pieces.get(event.entity) {
+            if let Some(piece) = game_res.state.get_piece(piece_entity.position) {
+                if piece.is_king {
+                    // Check if piece has a crown
+                    let has_crown = children.map_or(false, |c| !c.is_empty());
+                    
+                    if !has_crown {
+                        // Piece was promoted! Replace mesh and add crown
+                        info!("Visual promotion at {:?} after animation", piece_entity.position);
+                        
+                        // Create king mesh (double height)
+                        let king_mesh = meshes.add(Cylinder::new(0.4, 0.3));
+                        
+                        // Create crown
+                        let crown_material = materials.add(StandardMaterial {
+                            base_color: Color::srgb(1.0, 0.84, 0.0),
+                            metallic: 0.8,
+                            perceptual_roughness: 0.2,
+                            emissive: LinearRgba::new(0.3, 0.25, 0.0, 1.0),
+                            ..default()
+                        });
+                        let crown_mesh = meshes.add(create_flat_crown_mesh());
+                        
+                        // Update the piece mesh to king mesh
+                        commands.entity(event.entity).insert(king_mesh);
+                        
+                        // Add crown as child
+                        commands.entity(event.entity).with_children(|parent| {
+                            parent.spawn(PbrBundle {
+                                mesh: crown_mesh,
+                                material: crown_material,
+                                transform: Transform::from_xyz(
+                                    0.0,
+                                    0.16,  // Just above the top surface of the king cylinder
+                                    0.0,
+                                )
+                                .with_scale(Vec3::splat(0.35)),
+                                ..default()
+                            });
+                        });
+                    }
                 }
             }
         }
